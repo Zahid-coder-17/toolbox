@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { CharacterCounter, countSentences, countGraphemes } from '@/components/tools/text/CharacterCounter';
@@ -120,6 +120,94 @@ describe('PHASE 4: SEARCH-INTENT TOOL IMPROVEMENTS & REGRESSION SUITE', () => {
       const badFile = new File(['hello'], 'test.txt', { type: 'text/plain' });
       fireEvent.change(input, { target: { files: [badFile] } });
       expect(screen.getByRole('alert')).toHaveTextContent(/Unsupported file type/i);
+    });
+
+    it('preserves active sourceUrl across repeated resizing, revokes replaced URLs, and cleans up on unmount', async () => {
+      let urlCounter = 0;
+      const activeUrls = new Set<string>();
+      const revokedUrls: string[] = [];
+
+      vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+        const u = `blob:test-${++urlCounter}`;
+        activeUrls.add(u);
+        return u;
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u: string) => {
+        activeUrls.delete(u);
+        revokedUrls.push(u);
+      });
+
+      const origImage = globalThis.Image;
+      class MockImage {
+        naturalWidth = 400;
+        naturalHeight = 300;
+        crossOrigin = '';
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        private _src = '';
+        set src(val: string) {
+          this._src = val;
+          setTimeout(() => {
+            if (activeUrls.has(val)) {
+              this.onload?.();
+            } else {
+              this.onerror?.();
+            }
+          }, 0);
+        }
+        get src() {
+          return this._src;
+        }
+      }
+      globalThis.Image = MockImage as unknown as typeof Image;
+
+      const origGetContext = HTMLCanvasElement.prototype.getContext;
+      const origToBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+        fillStyle: '',
+        fillRect: vi.fn(),
+        clearRect: vi.fn(),
+        drawImage: vi.fn(),
+        imageSmoothingEnabled: true,
+        imageSmoothingQuality: 'high',
+      })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.toBlob = vi.fn((cb: BlobCallback) => {
+        setTimeout(() => cb(new Blob(['png'], { type: 'image/png' })), 0);
+      }) as unknown as typeof HTMLCanvasElement.prototype.toBlob;
+
+      try {
+        const { container, unmount } = render(<ImageResizer />);
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+        const file1 = new File(['img1'], 'photo1.png', { type: 'image/png' });
+        fireEvent.change(input, { target: { files: [file1] } });
+
+        await waitFor(() => {
+          expect(screen.getByText(/100 × 100 px/)).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: /Download Resized/i })).not.toBeDisabled();
+        });
+
+        expect(activeUrls.has('blob:test-1')).toBe(true);
+        expect(revokedUrls).not.toContain('blob:test-1');
+
+        fireEvent.click(screen.getByRole('button', { name: '100 × 100 px' }));
+        await waitFor(() => {
+          expect(revokedUrls).toContain('blob:test-2');
+        });
+        expect(activeUrls.has('blob:test-1')).toBe(true);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+        await waitFor(() => {
+          expect(revokedUrls).toContain('blob:test-1');
+        });
+
+        unmount();
+        expect(activeUrls.size).toBe(0);
+      } finally {
+        globalThis.Image = origImage;
+        HTMLCanvasElement.prototype.getContext = origGetContext;
+        HTMLCanvasElement.prototype.toBlob = origToBlob;
+      }
     });
   });
 

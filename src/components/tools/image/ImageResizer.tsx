@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -54,14 +54,20 @@ export function ImageResizer() {
   const [resizedUrl, setResizedUrl] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const resizeRequestIdRef = useRef(0);
 
-  // Object URL cleanup on unmount
+  // Independent object URL cleanup effects (changing resizedUrl must not revoke active sourceUrl)
   useEffect(() => {
     return () => {
       if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+    };
+  }, [sourceUrl]);
+
+  useEffect(() => {
+    return () => {
       if (resizedUrl) URL.revokeObjectURL(resizedUrl);
     };
-  }, [sourceUrl, resizedUrl]);
+  }, [resizedUrl]);
 
   const validateDimensions = (w: number, h: number): string | null => {
     if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1) {
@@ -93,9 +99,8 @@ export function ImageResizer() {
       return;
     }
 
-    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-    if (resizedUrl) URL.revokeObjectURL(resizedUrl);
-
+    setResizedBlob(null);
+    setResizedUrl('');
     setSourceFile(file);
     setActivePresetLabel(null);
     const url = URL.createObjectURL(file);
@@ -194,12 +199,16 @@ export function ImageResizer() {
     }
   };
 
-  const processResize = () => {
+  const processResize = (isCancelled?: () => boolean) => {
     if (!sourceUrl || validateDimensions(targetWidth, targetHeight)) return;
+
+    const requestId = ++resizeRequestIdRef.current;
+    const isStale = () => requestId !== resizeRequestIdRef.current || Boolean(isCancelled?.());
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      if (isStale()) return;
       setIsProcessing(true);
       setError(null);
 
@@ -209,8 +218,10 @@ export function ImageResizer() {
         canvas.height = targetHeight;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          setIsProcessing(false);
-          setError('Canvas 2D context is unavailable in this browser.');
+          if (!isStale()) {
+            setIsProcessing(false);
+            setError('Canvas 2D context is unavailable in this browser.');
+          }
           return;
         }
 
@@ -238,9 +249,9 @@ export function ImageResizer() {
 
         canvas.toBlob(
           (blob) => {
+            if (isStale()) return;
             if (blob) {
               setResizedBlob(blob);
-              if (resizedUrl) URL.revokeObjectURL(resizedUrl);
               setResizedUrl(URL.createObjectURL(blob));
             } else {
               setError('Failed to encode resized image.');
@@ -251,21 +262,29 @@ export function ImageResizer() {
           format === 'image/png' ? undefined : quality / 100
         );
       } catch (err) {
-        setError('Canvas resize failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
-        setIsProcessing(false);
+        if (!isStale()) {
+          setError('Canvas resize failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
+          setIsProcessing(false);
+        }
       }
     };
     img.onerror = () => {
-      setError('Failed to decode image for resizing.');
-      setIsProcessing(false);
+      if (!isStale()) {
+        setError('Failed to decode image for resizing.');
+        setIsProcessing(false);
+      }
     };
     img.src = sourceUrl;
   };
 
   useEffect(() => {
+    let cancelled = false;
     if (sourceUrl && targetWidth > 0 && targetHeight > 0 && !validateDimensions(targetWidth, targetHeight)) {
-      processResize();
+      processResize(() => cancelled);
     }
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceUrl, targetWidth, targetHeight, format, quality, presetFitMode, activePresetLabel]);
 
@@ -277,8 +296,7 @@ export function ImageResizer() {
   };
 
   const handleReset = () => {
-    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-    if (resizedUrl) URL.revokeObjectURL(resizedUrl);
+    resizeRequestIdRef.current++;
     setSourceFile(null);
     setSourceUrl('');
     setResizedBlob(null);
