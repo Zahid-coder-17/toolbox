@@ -46,3 +46,10 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.pyc
+
+# private Google Search Console exports and derived analysis
+*.xlsx
+*-Performance-on-Search-*.csv
+keyword_analysis.csv
+keyword_page_mapping.csv
+keyword_opportunities.csv

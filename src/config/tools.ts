@@ -10,9 +10,26 @@ export interface HowToStep {
   text: string;
 }
 
+export interface SEOSectionItem {
+  heading: string;
+  body: string;
+}
+
+export interface SEOSection {
+  title: string;
+  items: SEOSectionItem[];
+}
+
+export interface InternalToolLink {
+  label: string;
+  href: string;
+  description: string;
+}
+
 export interface ToolDefinition {
   id: string;
   name: string;
+  h1Title?: string;
   slug: string;
   category: ToolCategory;
   href: string;
@@ -23,7 +40,9 @@ export interface ToolDefinition {
   keywords: string[];
   features: string[];
   howToSteps: HowToStep[];
+  seoSections?: SEOSection[];
   faqs: FAQItem[];
+  relatedLinks?: InternalToolLink[];
   metaTitle: string;
   metaDescription: string;
 }
@@ -144,63 +163,88 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'character-counter',
     name: 'Character Counter',
+    h1Title: 'Free Online Character Counter',
     slug: 'character-counter',
     category: 'text',
     href: '/tools/text/character-counter',
-    shortDescription: 'Detailed character analysis with social media limits for Twitter, SMS, and SEO meta tags.',
+    shortDescription: 'Count characters with and without spaces, letters, digits, symbols, sentences, words, lines, and custom character limits.',
     longDescription:
-      'Accurate character counter with instant feedback for character limits across X (Twitter), LinkedIn, SMS, Google SEO titles, and Meta descriptions.',
+      'Count characters and letters in your text online for free. Check total characters, characters without spaces, letters, digits, symbols, sentences, custom character limits, and supported limits for X (Twitter), SMS, SEO titles, Meta descriptions, Instagram bios, and LinkedIn posts.',
     iconName: 'Hash',
-    keywords: ['character counter', 'letter count', 'twitter character limit', 'sms counter', 'meta description length'],
+    keywords: ['character counter online', 'character limit counter', 'letter counter', 'character count with spaces', 'character count without spaces', 'text character counter'],
     features: [
-      'Counts total characters, alphanumeric, letters, digits, and spaces',
-      'Preset limit bars for X/Twitter (280), SMS (160), SEO Title (60), SEO Description (160)',
-      'Detailed whitespace and symbol counts',
-      'Word and line breakdowns',
-      'Client-side instant calculations',
+      'Counts Unicode code points (Total Characters), perceived graphemes, and characters without spaces',
+      'Breaks down letters, digits, spaces, symbols, sentences, words, and line counts in real time',
+      'Optional Custom Character Limit input with live remaining and over-limit indicators',
+      'Live progress bars for X/Twitter (280), SMS (160), Google SEO Title (60), Meta Description (160), Instagram Bio (150), and LinkedIn (3,000)',
+      'One-click copy to clipboard and plain-text .txt download',
     ],
     howToSteps: [
-      { name: 'Enter your copy', text: 'Type or paste the text you want to measure.' },
-      { name: 'Check platform limits', text: 'Review visual progress meters for Twitter, SMS, and SEO tags.' },
-      { name: 'Copy final text', text: 'Click copy to clipboard once your copy fits within limits.' },
+      { name: 'Enter or paste your text', text: 'Type or paste your copy into the Character Counter editor.' },
+      { name: 'Set an optional custom limit', text: 'Enter any positive integer in Custom Character Limit to track remaining characters without truncating your text.' },
+      { name: 'Review metrics and copy', text: 'Check characters, sentences, platform bars, and use Copy or Download when ready.' },
+    ],
+    seoSections: [
+      {
+        title: 'Understanding Character Counts, Unicode & Sentence Segmentation',
+        items: [
+          {
+            heading: 'Code Points vs. Graphemes, Spaces & Line Breaks',
+            body: 'Total Characters counts Unicode code points (including spaces, tabs, and line breaks), while No Spaces excludes all whitespace. Where supported by your browser, perceived grapheme clusters are also shown via Intl.Segmenter so combining marks and multi-code-point emoji sequences are transparent.',
+          },
+          {
+            heading: 'Custom Character Limits & Platform Bars',
+            body: 'Use the Custom Character Limit field to set any target (such as 500 characters for a bio or form field) and monitor remaining characters without auto-truncating your draft. Built-in meters also track Google SEO Title (60), Meta Description (160), SMS (160), Instagram Bio (150), X/Twitter (280), and LinkedIn (3,000).',
+          },
+          {
+            heading: 'Sentence Counting Behavior',
+            body: 'Sentence count uses browser-native Intl.Segmenter sentence segmentation (with a Unicode punctuation fallback) across Latin and non-Latin scripts. Heuristic segmentation may occasionally split on abbreviations such as Dr. or e.g.',
+          },
+        ],
+      },
     ],
     faqs: [
       {
         question: 'What is the Character Counter tool?',
-        answer: 'The Character Counter calculates exact character metrics, including total characters, characters without spaces, syllables, and real-time social platform limit meters for Twitter, LinkedIn, SMS, and Instagram.',
+        answer: 'The Character Counter calculates total characters, characters without spaces, letters, digits, spaces, symbols, sentences, words, and lines in real time, alongside custom and platform character limits.',
       },
       {
-        question: 'Does the Character Counter count spaces?',
-        answer: 'The tool displays two distinct counts: Total Characters (including whitespaces, line breaks, and tabs) and Characters Without Spaces, giving you precision for academic and publishing guidelines.',
+        question: 'Can I set my own custom character limit?',
+        answer: 'Yes. Enter any positive integer in the Custom Character Limit field to see remaining or exceeded character counts in real time without truncating your text.',
       },
       {
-        question: 'How are emojis and Unicode symbols counted?',
-        answer: 'Emojis and multi-byte Unicode glyphs are accurately parsed by surrogate pair boundaries. While some systems count emojis as multiple bytes, our counter measures true visual code point symbols.',
+        question: 'Does the Character Counter count spaces and line breaks?',
+        answer: 'Yes. Total Characters includes spaces, tabs, and line breaks, while the No Spaces card excludes all whitespace characters.',
       },
       {
-        question: 'What social media character limits are tracked?',
-        answer: 'The tool tracks real-time progress bars for X / Twitter posts (280 characters), SMS messages (160 characters), LinkedIn status updates (3,000 characters), and Instagram captions (2,200 characters).',
+        question: 'How are emojis and Unicode combining characters counted?',
+        answer: 'Total Characters iterates by Unicode code point (not raw UTF-16 code units), and perceived graphemes are counted using Intl.Segmenter where supported by your browser.',
       },
       {
-        question: 'Is registration or payment required?',
-        answer: 'No. The tool is completely free with no user accounts, subscriptions, or credit card requirements.',
+        question: 'How does sentence counting work?',
+        answer: 'Sentence counting uses Intl.Segmenter with sentence granularity (and a Unicode punctuation fallback) across English and non-Latin scripts, though abbreviations like Dr. can affect heuristic boundaries.',
+      },
+      {
+        question: 'What social media and SEO limits are tracked?',
+        answer: 'Built-in progress bars track X / Twitter (280), SMS GSM (160), Google SEO Title (60), Meta Description (160), Instagram Bio (150), and LinkedIn Post (3,000).',
       },
       {
         question: 'Is my text stored anywhere?',
-        answer: 'No. The tool operates client-side with zero remote database persistence. Clearing the editor or closing your browser tab permanently purges all typed content from memory.',
+        answer: 'No. All counting runs locally in your browser memory and nothing is sent to external servers.',
       },
       {
-        question: 'Does it count line breaks and paragraphs?',
-        answer: 'Yes. Line breaks count as single character returns, and the paragraph analyzer measures paragraph density alongside standard metrics.',
-      },
-      {
-        question: 'Can I use it offline?',
-        answer: 'Yes. Once the web application is loaded in your browser, the character counting scripts operate entirely locally without an active internet connection.',
+        question: 'Can I copy or download my text?',
+        answer: 'Yes. Use the Copy button for clipboard export or Download to save a .txt file.',
       },
     ],
-    metaTitle: 'Free Character Counter — Social Media Limits & Letter Breakdown',
+    relatedLinks: [
+      { label: 'Word Counter', href: '/tools/text/word-counter', description: 'Count words, paragraphs, reading time, and speaking duration.' },
+      { label: 'Case Converter', href: '/tools/text/case-converter', description: 'Convert text to UPPERCASE, lowercase, Title Case, or camelCase.' },
+      { label: 'Reading Time & Speaking Speed Guide', href: '/blog/calculating-reading-time-and-speaking-speed', description: 'Learn how words-per-minute formulas estimate reading and speech duration.' },
+    ],
+    metaTitle: 'Character Counter Online – Count Letters',
     metaDescription:
-      'Measure exact character count, letters, numbers, spaces, and track limits for Twitter, SMS, and SEO tags in real-time.',
+      'Count characters and letters in your text online for free. Check text length, spaces and supported character limits with ToolBox.',
   },
   {
     id: 'case-converter',
@@ -387,62 +431,87 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'text-diff-checker',
     name: 'Text Diff Checker',
+    h1Title: 'Online Text Diff Checker',
     slug: 'text-diff-checker',
     category: 'text',
     href: '/tools/text/text-diff-checker',
-    shortDescription: 'Compare two text passages side-by-side or unified with added and removed highlights.',
+    shortDescription: 'Compare text, config, or code snippets with line numbers, ignore-case and ignore-whitespace options, and copyable diff output.',
     longDescription:
-      'Compare versions of text, code, or documentation. Visualizes differences side-by-side or in a unified view, highlighting additions, deletions, and line-by-line changes clearly.',
+      'Compare two texts or code snippets online. Identify added, removed, and changed content in side-by-side or unified view with line numbers, line or word granularity, ignore-case, ignore-whitespace, and one-click diff copy.',
     iconName: 'GitCompare',
-    keywords: ['text diff checker', 'compare text', 'diff tool', 'text difference', 'code comparison'],
+    keywords: ['text diff checker', 'diff checker online', 'compare text online', 'compare code online', 'code difference checker', 'text comparison tool', 'config compare'],
     features: [
-      'Side-by-side and unified split diff views',
-      'Character and word-level difference highlighting',
-      'Displays added and removed line counters',
-      'Ignore whitespace option for clean code reviews',
+      'Side-by-Side (split) and Unified (inline) views with accurate line numbers',
+      'Line-level and word-level diff granularity',
+      'Optional Ignore Case and Ignore Whitespace toggles (preserving displayed text casing)',
+      'One-click Copy Diff button for plain-text + / - comparison output and Swap button',
     ],
     howToSteps: [
-      { name: 'Enter Original Text', text: 'Paste the base or original text into the left editor.' },
-      { name: 'Enter Modified Text', text: 'Paste the modified or updated text into the right editor.' },
-      { name: 'View Differences', text: 'Inspect color-coded differences with green additions and red deletions.' },
+      { name: 'Paste Original and Modified Text', text: 'Enter your baseline text, config, or code into Original Text and the updated version into Modified Text.' },
+      { name: 'Choose View & Comparison Options', text: 'Select Side by Side or Unified View, Lines or Words, and optionally enable Ignore Case or Ignore Whitespace.' },
+      { name: 'Inspect Line Numbers or Copy Diff', text: 'Review numbered additions (+) and deletions (-), or click Copy Diff to copy a readable summary.' },
+    ],
+    seoSections: [
+      {
+        title: 'How to Compare Text, Code & Configuration Files',
+        items: [
+          {
+            heading: 'Numbered Side-by-Side vs. Unified Views',
+            body: 'In Lines mode, both Side-by-Side and Unified views display original and modified line numbers alongside + and - markers so you can locate exact changes in source code or configuration files.',
+          },
+          {
+            heading: 'Case-Insensitive & Whitespace-Normalized Comparison',
+            body: 'Enabling Ignore Case compares text without penalizing uppercase/lowercase differences while keeping your original text casing intact in the editors and output. Ignore Whitespace helps filter indentation or spacing noise.',
+          },
+          {
+            heading: 'Copying Results & Practical Config Comparison Tips',
+            body: 'Click Copy Diff to copy a clean plain-text diff (+ added, - removed) to your clipboard. Note that comparisons are text-based line/word diffs rather than language-specific syntax-aware AST parsing.',
+          },
+        ],
+      },
     ],
     faqs: [
       {
         question: 'What is the Text Diff Checker?',
-        answer: 'The Text Diff Checker compares two passages of text or code and highlights additions, deletions, and modifications using character and word-level diff algorithms.',
+        answer: 'The Text Diff Checker compares two passages of text, configuration files, or source code in your browser and highlights additions and deletions with line numbers.',
       },
       {
-        question: 'What comparison modes are supported?',
-        answer: 'You can inspect differences in Split (side-by-side) mode or Unified (inline) mode, and choose between word-level or line-level comparison granularity.',
+        question: 'Does it show line numbers in both split and unified views?',
+        answer: 'Yes. In Lines mode, Side by Side view shows original and modified line numbers in each panel, and Unified View shows both line columns side by side.',
       },
       {
-        question: 'How are additions and deletions highlighted?',
-        answer: 'Additions are highlighted with soft green backgrounds and plus badges, while deleted or replaced text is highlighted with soft red backgrounds and minus badges.',
+        question: 'How does Ignore Case work?',
+        answer: 'Ignore Case normalizes letter casing only during the comparison calculation, so your displayed original and modified text is never altered.',
       },
       {
-        question: 'Is it safe to compare confidential code or contracts?',
-        answer: 'Yes. Unlike cloud diff checkers, both passages remain entirely on your local machine. No diff queries or document drafts are sent to external databases.',
+        question: 'Can I copy the comparison results?',
+        answer: 'Yes. Click Copy Diff in the toolbar to copy a formatted plain-text diff using + and - line prefixes.',
       },
       {
-        question: 'Can I swap the original and modified passages?',
-        answer: 'Yes. A dedicated Swap button allows you to invert the comparison direction instantly without manually cutting and pasting text.',
+        question: 'Is it safe to compare confidential code or config files?',
+        answer: 'Yes. All diff calculations run locally in your browser session; neither text input is uploaded to external servers.',
       },
       {
-        question: 'Does it count total differences?',
-        answer: 'Yes. A summary bar displays the exact number of additions, deletions, and unchanged lines detected between the two inputs.',
+        question: 'What does Ignore Whitespace do?',
+        answer: 'Enabling Ignore Whitespace ignores repeated spaces and tabs during line or word comparison so formatting edits do not clutter content diffs.',
       },
       {
-        question: 'Can I compare code snippets in different languages?',
-        answer: 'Yes. The diff algorithm compares raw text characters and tokens, making it effective for Python, JavaScript, HTML, SQL, markdown, or natural language prose.',
+        question: 'Can I compare JSON or YAML config files?',
+        answer: 'Yes. Format minified JSON first with the JSON Formatter if needed, then paste both versions here to inspect line-by-line changes.',
       },
       {
-        question: 'Is there a file upload option?',
-        answer: 'You can paste directly into the two split text areas or drag and drop text from your clipboard.',
+        question: 'Does the tool perform syntax-aware code parsing?',
+        answer: 'No. It performs fast text-based line and word diffing rather than language-specific AST parsing.',
       },
     ],
-    metaTitle: 'Free Text Diff Checker — Compare Text & Code Differences Online',
+    relatedLinks: [
+      { label: 'JSON Formatter & Validator', href: '/tools/text/json-formatter', description: 'Beautify minified JSON before comparing payloads in the diff checker.' },
+      { label: 'Base64 Encoder / Decoder', href: '/tools/text/base64-encoder-decoder', description: 'Decode Base64 strings or tokens before inspecting text differences.' },
+      { label: 'Character Counter', href: '/tools/text/character-counter', description: 'Check exact character counts and platform limits for edited copy.' },
+    ],
+    metaTitle: 'Text Diff Checker – Compare Text & Code',
     metaDescription:
-      'Compare two texts side-by-side or unified to spot additions and deletions. Free, private, and instant browser diff tool.',
+      "Compare two texts or code snippets online. Identify added, removed and changed content with ToolBox's free text diff checker.",
   },
   {
     id: 'slug-generator',
@@ -632,63 +701,90 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'image-resizer',
     name: 'Image Resizer',
+    h1Title: 'Resize Image in Pixels',
     slug: 'image-resizer',
     category: 'image',
     href: '/tools/image/image-resizer',
-    shortDescription: 'Resize images by exact pixels or percentage with aspect ratio lock.',
+    shortDescription: 'Resize images online to exact pixel dimensions, quick presets, or percentage scale with aspect ratio control.',
     longDescription:
-      'Precision image scaling utility. Adjust image dimensions by pixels or percentage scale, lock or unlock aspect ratio, and export to PNG, JPEG, or WebP with bicubic canvas interpolation.',
+      "Resize images online to your preferred pixel dimensions. Adjust image width and height with ToolBox's free online image resizer using custom pixels, quick dimension presets (100x100 to 1920x1080), or percentage scale.",
     iconName: 'Maximize2',
-    keywords: ['image resizer', 'resize photo', 'change image dimensions', 'crop image', 'scale image'],
+    keywords: ['resize image in pixels', 'image pixel resizer', 'reduce image size in pixels', 'resize image pixels', 'decrease pixel size', 'picture pixel resizer', 'resize photo online'],
     features: [
-      'Resize by custom width/height (px) or percentage (%)',
-      'Smart aspect ratio locking to prevent distortion',
-      'High quality canvas downsampling and upsampling',
-      'Export format selection: JPEG, PNG, or WebP',
-      'Live dimension and size preview',
+      'Quick dimension presets: 100×100, 300×300, 600×600, 1080×1080, 1280×720, and 1920×1080 px',
+      'Explicit preset aspect modes: Fit Inside (keep aspect), Center Crop (exact), or Stretch',
+      'Custom width/height (1–10,000 px, 16 MP mobile / 36 MP desktop cap) or percentage scale (10%–500%)',
+      'Export to PNG, JPG, or WebP with quality slider and live original vs. output size display',
+      'Browser-based HTML5 Canvas processing with zero file uploads',
     ],
     howToSteps: [
-      { name: 'Drop your picture', text: 'Select an image from your computer or phone.' },
-      { name: 'Set dimensions', text: 'Enter target width or height, or use the percentage slider.' },
-      { name: 'Download resized image', text: 'Select format and download the scaled image.' },
+      { name: 'Select an image', text: 'Upload or drop a JPG, PNG, WebP, or GIF image up to 50 MB.' },
+      { name: 'Choose a preset, pixel size, or percentage', text: 'Pick a quick dimension preset (and Fit Inside, Center Crop, or Stretch mode), type custom Width/Height in px, or scale by percentage.' },
+      { name: 'Choose format and download', text: 'Select PNG, JPG, or WebP, verify the output dimensions and file size, and click Download Resized.' },
+    ],
+    seoSections: [
+      {
+        title: 'Understanding Pixel Dimensions, Presets & File Size',
+        items: [
+          {
+            heading: 'Quick Dimension Presets & Aspect Ratio Modes',
+            body: 'When applying a preset like 1080 × 1080 px or 1920 × 1080 px to a photo with a different aspect ratio, Fit Inside scales proportionally without stretching or cropping; Center Crop outputs exact preset pixels by trimming edges; and Stretch forces exact dimensions by unlocking aspect ratio.',
+          },
+          {
+            heading: 'Pixel Dimensions vs. File Size (KB / MB)',
+            body: 'Reducing pixel dimensions lowers total pixel count, which often reduces byte size, but resizing alone does not guarantee a specific file size. Output file size also depends on the selected format (PNG, JPG, WebP) and quality setting.',
+          },
+          {
+            heading: 'Input Validation & Browser Memory Limits',
+            body: 'Custom width and height accept positive integers from 1 to 10,000 px, capped at 16 megapixels on mobile/low-memory devices and 36 megapixels on desktop to keep browser Canvas rendering stable.',
+          },
+        ],
+      },
     ],
     faqs: [
       {
         question: 'How does the Image Resizer work?',
-        answer: 'The Image Resizer recalculates pixel dimensions using high-quality bi-cubic Canvas interpolation, enabling you to scale images by exact pixel width/height or by percentage.',
+        answer: 'The Image Resizer uses HTML5 Canvas with high-quality image smoothing to redraw your image at your chosen pixel width and height, preset, or percentage scale.',
       },
       {
-        question: 'Can I lock the aspect ratio?',
-        answer: 'Yes. You can lock the aspect ratio with the link toggle, so modifying the width automatically updates the height proportionally, preventing image distortion.',
+        question: 'What quick dimension presets are available?',
+        answer: 'You can click one-click presets for 100×100 px, 300×300 px, 600×600 px, 1080×1080 px, 1280×720 px, and 1920×1080 px.',
+      },
+      {
+        question: 'How do presets handle aspect ratio?',
+        answer: 'You choose the behavior explicitly: Fit Inside preserves aspect ratio without distortion, Center Crop trims edges proportionally to match exact preset dimensions, and Stretch unlocks aspect ratio to fill exact pixels.',
       },
       {
         question: 'Are my images kept private?',
-        answer: 'Yes. The resizing process runs entirely on your local CPU/GPU using browser Canvas buffers. No image bytes are sent over the internet.',
+        answer: 'Yes. All resizing runs locally in your browser using Canvas memory, and your images are not uploaded to external servers.',
       },
       {
-        question: 'What are standard preset dimensions available?',
-        answer: 'The tool provides quick presets for social media platforms, including Instagram square (1080x1080), YouTube thumbnail (1280x720), and standard web banners.',
-      },
-      {
-        question: 'Can I enlarge an image without pixelation?',
-        answer: 'You can increase pixel dimensions, but raster images will lose some sharpness. For best results, scale down or use original high-resolution captures.',
+        question: 'Does reducing pixel dimensions guarantee a smaller file size?',
+        answer: 'No. While fewer pixels usually mean smaller files, actual output file size depends on format (PNG vs. JPG vs. WebP) and compression quality.',
       },
       {
         question: 'What output formats can I export?',
-        answer: 'You can export your resized image as PNG, JPEG, or WebP format with customizable output quality settings.',
+        answer: 'You can export your resized image as PNG, JPG, or WebP, with a Quality slider (10%–100%) for JPG and WebP.',
       },
       {
-        question: 'Is registration or payment required?',
-        answer: 'No. The tool is 100% free with unlimited resize operations.',
+        question: 'What happens to transparent backgrounds when exporting to JPG?',
+        answer: 'Because JPG does not support transparency, transparent pixels are filled with white. Choose PNG or WebP to preserve transparency.',
       },
       {
-        question: 'Can I download the resized image immediately?',
-        answer: 'Yes. A single click initiates an instant download to your computer or mobile downloads folder.',
+        question: 'What are the maximum supported dimensions?',
+        answer: 'Each side supports 1 to 10,000 px, with an adaptive 16-megapixel mobile / 36-megapixel desktop output cap and 50 MB input limit for browser stability.',
       },
     ],
-    metaTitle: 'Free Image Resizer — Resize Photos by Pixels or Percentage',
+    relatedLinks: [
+      { label: 'Image Compressor', href: '/tools/image/image-compressor', description: 'Reduce image file size (KB/MB) with quality controls.' },
+      { label: 'JPG to PNG Converter', href: '/tools/image/jpg-to-png', description: 'Convert JPEG photos into lossless PNG files.' },
+      { label: 'PNG to WebP Converter', href: '/tools/image/png-to-webp', description: 'Convert PNGs to lightweight WebP while keeping transparency.' },
+      { label: 'HEIC to JPG Converter', href: '/tools/image/heic-to-jpg', description: 'Convert iPhone HEIC photos to standard JPG in browser.' },
+      { label: 'How to Compress Images Without Losing Quality', href: '/blog/how-to-compress-images-without-losing-quality', description: 'Compare WebP, PNG, and JPEG file size tradeoffs.' },
+    ],
+    metaTitle: 'Resize Image in Pixels – Free Online Tool',
     metaDescription:
-      'Resize images online by pixels or scale percentage with aspect ratio lock. Fast, free, and runs entirely in your browser.',
+      "Resize images online to your preferred pixel dimensions. Adjust image width and height with ToolBox's free online image resizer.",
   },
   {
     id: 'jpg-to-png',
@@ -1058,63 +1154,89 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: 'pdf-compressor',
     name: 'PDF Compressor',
+    h1Title: 'Free Online PDF Compressor',
     slug: 'pdf-compressor',
     category: 'pdf',
     href: '/tools/pdf/pdf-compressor',
-    shortDescription: 'Reduce PDF document file size securely in your browser without uploading to the cloud.',
+    shortDescription: 'Optimize PDF structure locally in your browser or opt into image-based page compression with transparent size reporting.',
     longDescription:
-      'Optimize and shrink large PDF documents for email attachments and web upload limits. Leverages client-side pdf-lib stream compression and resolution optimization with complete data confidentiality.',
+      "Optimize PDF files online with ToolBox's free PDF compressor. Default mode repacks PDF object streams while preserving text, links, and dimensions; optional opt-in rasterization compresses scanned pages in your browser.",
     iconName: 'FileArchive',
     badge: 'Popular',
-    keywords: ['pdf compressor', 'compress pdf', 'reduce pdf size', 'shrink pdf', 'client side pdf compression'],
+    keywords: ['compress PDF online', 'free pdf compressor', 'pdf file compressor', 'pdf size reducer', 'reduce pdf file size', 'pdf compressor free'],
     features: [
-      'Selectable compression presets: Standard, High, and Maximum savings',
-      '100% private: no documents leave your computer',
-      'Shows before and after file size comparison with percentage saved',
-      'Maintains document structure, links, and text sharpness',
+      'Default Structure Optimization: repacks object streams via pdf-lib while preserving text, links, forms, and page dimensions',
+      'Optional Opt-In Image-Based Compression: renders pages via pdfjs-dist (Balanced 1.5x/75% or Compact 1.0x/55%) with progress & cancel',
+      'Honest size reporting with option to download the original PDF if output is not smaller',
+      '100% browser-based processing with no document uploads to external servers',
     ],
     howToSteps: [
-      { name: 'Upload PDF', text: 'Select a PDF document from your device.' },
-      { name: 'Select compression level', text: 'Choose between Standard, High, or Maximum compression.' },
-      { name: 'Download optimized PDF', text: 'Review the reduced file size and save your compressed document.' },
+      { name: 'Select a PDF document', text: 'Choose or drop a non-encrypted PDF file up to 50 MB from your device.' },
+      { name: 'Review Default Structure Optimization', text: 'The tool automatically repacks object streams, verifies the output PDF, and compares original vs. output size.' },
+      { name: 'Download or Opt Into Image-Based Mode', text: 'Download the optimized PDF (or original if not smaller), or explicitly opt into lossy Image-Based Compression for scanned PDFs.' },
+    ],
+    seoSections: [
+      {
+        title: 'Two Honest PDF Optimization Modes Explained',
+        items: [
+          {
+            heading: 'Default: Optimize PDF Structure (Preserves Text & Vector Quality)',
+            body: 'Default mode uses pdf-lib object-stream repacking (useObjectStreams) to consolidate internal PDF structures without rasterizing pages. Selectable text, hyperlinks, forms, and physical page dimensions remain intact. Because embedded images are not re-encoded in this mode, already-optimized or scanned PDFs may show little or no reduction.',
+          },
+          {
+            heading: 'Optional Opt-In: Image-Based PDF Compression (Lossy)',
+            body: 'For large scanned or image-heavy PDFs, you can explicitly opt into Image-Based Compression (Balanced 1.5x/75% JPEG or Compact 1.0x/55% JPEG). Before running, note that rasterization permanently converts pages into images—removing selectable text, links, forms, bookmarks, accessibility tags, and digital signatures.',
+          },
+          {
+            heading: 'No False Size Guarantees & Original File Retention',
+            body: 'Compression results always depend on the source PDF. If the output file is equal to or larger than the original, ToolBox clearly informs you and lets you download your original PDF instead.',
+          },
+        ],
+      },
     ],
     faqs: [
       {
-        question: 'How does the PDF Compressor reduce document size?',
-        answer: 'It optimizes stream objects, consolidates cross-reference tables, strips redundant font subsets, and packs internal dictionary streams using client-side pdf-lib stream processing.',
+        question: 'How does the default PDF Compressor mode work?',
+        answer: 'Default mode loads your PDF in browser memory using pdf-lib, repacks object streams (useObjectStreams), and verifies the output PDF opens cleanly with the same page count and dimensions.',
       },
       {
-        question: 'Are my confidential legal or medical PDFs safe?',
-        answer: 'Yes! Unlike other online PDF sites that upload your confidential documents to cloud servers, ToolBox processes the PDF entirely inside your local browser memory.',
+        question: 'What is the optional Image-Based PDF Compression mode?',
+        answer: 'It is an explicit opt-in mode using pdfjs-dist and HTML5 Canvas to re-encode pages as JPEG images (Balanced 1.5x/75% or Compact 1.0x/55%). It is intended for scanned PDFs and removes selectable text, links, and forms.',
       },
       {
-        question: 'Does compression degrade text or vector sharpness?',
-        answer: 'No. Vector lines, fonts, and text selections remain crisp and scalable. Only heavy embedded raster images and duplicate dictionary trees are optimized.',
+        question: 'Will my PDF always become smaller?',
+        answer: 'No. We never guarantee a target file size or percentage reduction. If the output is larger than your original file, you can download your original PDF directly.',
       },
       {
-        question: 'Is there an arbitrary file size limit?',
-        answer: 'Processing is bounded only by your device\'s available RAM rather than cloud server upload caps. You can compress documents without queue delays.',
+        question: 'Are my confidential PDFs uploaded to a server?',
+        answer: 'No. Both structural optimization and optional rasterization run locally in your browser memory without external file uploads.',
       },
       {
-        question: 'Can I compress password-protected PDF files?',
-        answer: 'You must remove or unlock the password before compressing, as encrypted streams cannot be safely repacked without proper authorization keys.',
+        question: 'What happens to digitally signed or encrypted PDFs?',
+        answer: 'Encrypted or password-protected PDFs cannot be processed unless unlocked first. Modifying a digitally signed PDF may invalidate cryptographic signatures.',
       },
       {
-        question: 'How much size reduction should I expect?',
-        answer: 'Depending on how the PDF was originally authored (scanned raster images vs vector text), reductions range from 20% to over 60%.',
+        question: 'Are there limits on Image-Based rasterization?',
+        answer: 'To protect browser memory, image-based rasterization is capped at 50 pages and 16 megapixels per rendered page, with sequential processing and a Cancel button.',
       },
       {
-        question: 'Can I compress PDFs on a mobile browser?',
-        answer: 'Yes. Modern mobile browsers running on iOS and Android have sufficient WebAssembly and memory power to compress standard PDF files.',
+        question: 'Is there a watermark added to the output PDF?',
+        answer: 'No. Output PDFs contain zero watermarks or added stamps.',
       },
       {
-        question: 'Is there any watermark added to the compressed PDF?',
-        answer: 'No. The output PDF remains 100% clean with zero watermarks or footer stamps.',
+        question: 'What if I only need specific pages from a large PDF?',
+        answer: 'Use the PDF Splitter to extract only the pages you need without altering document quality.',
       },
     ],
-    metaTitle: 'Free PDF Compressor — Reduce PDF File Size Online with 100% Privacy',
+    relatedLinks: [
+      { label: 'PDF Merger', href: '/tools/pdf/pdf-merger', description: 'Combine multiple PDFs into one document locally.' },
+      { label: 'PDF Splitter', href: '/tools/pdf/pdf-splitter', description: 'Extract specific pages to reduce overall document size.' },
+      { label: 'PDF to JPG', href: '/tools/pdf/pdf-to-jpg', description: 'Export PDF pages as JPG images in your browser.' },
+      { label: 'Guide to Merging PDFs Securely', href: '/blog/guide-to-merging-pdfs-securely', description: 'Learn why browser-first PDF processing protects sensitive files.' },
+    ],
+    metaTitle: 'Compress PDF Online – Free PDF Size Reducer',
     metaDescription:
-      'Compress PDF documents locally in your browser. Shrink PDF file size for email and web uploads without uploading sensitive files to cloud servers.',
+      "Optimize PDF files online with ToolBox's free PDF compressor. Reduce file size where possible for easier sharing, uploading and storage.",
   },
   {
     id: 'pdf-merger',

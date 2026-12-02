@@ -107,7 +107,7 @@ export function ToolLayout({
                 )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                {tool.name}
+                {tool.h1Title || tool.name}
               </h1>
               <p className="mt-1 text-sm text-slate-600 max-w-2xl leading-relaxed">
                 {tool.shortDescription}
@@ -195,6 +195,34 @@ export function ToolLayout({
               </div>
             )}
 
+            {/* Deep Dive Explanations & Practical Examples */}
+            {tool.seoSections && tool.seoSections.length > 0 && (
+              <div className="space-y-6">
+                {tool.seoSections.map((section, sIdx) => (
+                  <section
+                    key={sIdx}
+                    className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4"
+                  >
+                    <h2 className="text-lg font-bold text-slate-900">
+                      {section.title}
+                    </h2>
+                    <div className="space-y-4">
+                      {section.items.map((item, iIdx) => (
+                        <div key={iIdx}>
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            {item.heading}
+                          </h3>
+                          <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            {item.body}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+
             {/* FAQs Accordion */}
             {tool.faqs && tool.faqs.length > 0 && (
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
@@ -221,6 +249,30 @@ export function ToolLayout({
           {/* Right Column: Related Tools & Trust Callout */}
           <div className="space-y-6">
             <RelatedArticles toolId={tool.id} />
+
+            {tool.relatedLinks && tool.relatedLinks.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 mb-4">
+                  Recommended Related Tools &amp; Guides
+                </h3>
+                <div className="space-y-3">
+                  {tool.relatedLinks.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      className="block rounded-xl border border-slate-100 bg-slate-50/60 p-3 hover:border-blue-200 hover:bg-blue-50/40 transition-colors"
+                    >
+                      <div className="text-xs font-semibold text-blue-700">
+                        {link.label}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                        {link.description}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 mb-4">

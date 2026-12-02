@@ -291,4 +291,26 @@ describe('PRODUCTION SEO & STRUCTURED DATA SUITE', () => {
       expect(rules.disallow).toContain('/admin/');
     });
   });
+
+  describe('Phase 3 Priority Tool Metadata & Accuracy Regression', () => {
+    it('configures search-intent metadata, H1s, and accurate claims for all 4 priority tools', () => {
+      const priorityIds = ['image-resizer', 'character-counter', 'pdf-compressor', 'text-diff-checker'];
+      priorityIds.forEach((id) => {
+        const tool = TOOLS.find((t) => t.id === id);
+        expect(tool).toBeDefined();
+        expect(tool?.h1Title).toBeTruthy();
+        expect(tool?.seoSections?.length).toBeGreaterThan(0);
+        expect(tool?.relatedLinks?.length).toBeGreaterThanOrEqual(3);
+        expect(tool?.metaTitle.toLowerCase()).not.toContain('toolbox');
+      });
+
+      const pdfTool = TOOLS.find((t) => t.id === 'pdf-compressor');
+      const pdfFaqText = pdfTool?.faqs.map((f) => f.answer).join(' ') || '';
+      expect(pdfFaqText).not.toContain('20% to over 60%');
+
+      const resizerTool = TOOLS.find((t) => t.id === 'image-resizer');
+      const resizerFaqText = resizerTool?.faqs.map((f) => f.answer).join(' ') || '';
+      expect(resizerFaqText).not.toContain('1080x1080');
+    });
+  });
 });

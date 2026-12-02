@@ -3,15 +3,77 @@
 import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { copyToClipboard, downloadText } from '@/lib/utils';
-import { Copy, Trash2, Download, Check, Sparkles, Hash } from 'lucide-react';
+import { Copy, Trash2, Download, Check, Sparkles, AlertCircle } from 'lucide-react';
+
+/**
+ * Counts sentences using Intl.Segmenter when supported, with a Unicode-aware fallback.
+ * Filters segments to those containing at least one letter or digit.
+ * Note: Heuristic segmentation is not 100% linguistically infallible for all abbreviations.
+ */
+export function countSentences(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+    let count = 0;
+    for (const { segment } of segmenter.segment(trimmed)) {
+      if (/[\p{L}\p{N}]/u.test(segment)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  const matches = trimmed.match(/[^\s.!?؟。！？][^.!?؟。！？]*(?:[.!?؟。！？]+|$)/gu);
+  if (!matches) return 0;
+  return matches.filter((m) => /[\p{L}\p{N}]/u.test(m)).length;
+}
+
+/**
+ * Counts user-perceived grapheme clusters via Intl.Segmenter if available,
+ * falling back to Unicode code-point count.
+ */
+export function countGraphemes(text: string): number {
+  if (!text) return 0;
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    let count = 0;
+    for (const _ of segmenter.segment(text)) {
+      void _;
+      count++;
+    }
+    return count;
+  }
+  let cp = 0;
+  for (const _ of text) {
+    void _;
+    cp++;
+  }
+  return cp;
+}
 
 export function CharacterCounter() {
   const [text, setText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [customLimitInput, setCustomLimitInput] = useState('');
+
+  const customLimitState = useMemo(() => {
+    const raw = customLimitInput.trim();
+    if (!raw) return { limit: null as number | null, error: null as string | null };
+    if (!/^\d+$/.test(raw)) {
+      return { limit: null, error: 'Custom limit must be a positive whole number.' };
+    }
+    const parsed = parseInt(raw, 10);
+    if (parsed < 1 || parsed > 10_000_000) {
+      return { limit: null, error: 'Custom limit must be between 1 and 10,000,000.' };
+    }
+    return { limit: parsed, error: null };
+  }, [customLimitInput]);
 
   const metrics = useMemo(() => {
-    // Fast Unicode code point counting without array allocation
     let total = 0;
     let noSpaces = 0;
     for (const ch of text) {
@@ -20,12 +82,14 @@ export function CharacterCounter() {
         noSpaces++;
       }
     }
+    const graphemes = countGraphemes(text);
     const letters = (text.match(/\p{L}/gu) || []).length;
     const digits = (text.match(/\p{N}/gu) || []).length;
     const spaces = (text.match(/\s/gu) || []).length;
     const symbols = (text.match(/[^\p{L}\p{N}\s]/gu) || []).length;
     const words = (text.trim().match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) || []).length;
     const lines = text ? text.split(/\n/).length : 0;
+    const sentences = countSentences(text);
 
     const platforms = [
       { name: 'X / Twitter Post', max: 280, current: total },
@@ -38,6 +102,7 @@ export function CharacterCounter() {
 
     return {
       total,
+      graphemes,
       noSpaces,
       letters,
       digits,
@@ -45,6 +110,7 @@ export function CharacterCounter() {
       symbols,
       words,
       lines,
+      sentences,
       platforms,
     };
   }, [text]);
@@ -63,10 +129,14 @@ export function CharacterCounter() {
     downloadText(text, 'character-counter-export.txt');
   };
 
+  const customLimit = customLimitState.limit;
+  const customRemaining = customLimit !== null ? customLimit - metrics.total : null;
+  const customExceeded = customRemaining !== null && customRemaining < 0;
+
   return (
     <div className="space-y-6">
       {/* Metric summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
         <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-center">
           <div className="text-3xl font-extrabold text-blue-700">{metrics.total}</div>
           <div className="text-xs font-semibold uppercase tracking-wider text-blue-600 mt-1">Characters</div>
@@ -91,6 +161,10 @@ export function CharacterCounter() {
           <div className="text-3xl font-extrabold text-slate-800">{metrics.symbols}</div>
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mt-1">Symbols</div>
         </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-center">
+          <div className="text-3xl font-extrabold text-slate-800">{metrics.sentences}</div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mt-1">Sentences</div>
+        </div>
       </div>
 
       {/* Large Input Performance Notification */}
@@ -103,9 +177,9 @@ export function CharacterCounter() {
       {/* Editor Card */}
       <Card>
         <CardContent className="p-4 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <span className="text-xs font-medium text-slate-500">
-              {metrics.words} words • {metrics.lines} lines
+              {metrics.words} words • {metrics.sentences} sentences • {metrics.lines} lines • {metrics.graphemes} perceived graphemes
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -152,12 +226,75 @@ export function CharacterCounter() {
         </CardContent>
       </Card>
 
+      {/* Custom Character Limit Tracker */}
+      <Card>
+        <CardContent className="p-4 sm:p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <label htmlFor="custom-char-limit" className="text-sm font-bold text-slate-900 block">
+                Custom Character Limit
+              </label>
+              <p className="text-xs text-slate-500">
+                Set any positive integer limit to track remaining characters without truncating your text.
+              </p>
+            </div>
+            <div className="w-full sm:w-48">
+              <Input
+                id="custom-char-limit"
+                type="number"
+                min={1}
+                placeholder="e.g. 500"
+                value={customLimitInput}
+                onChange={(e) => setCustomLimitInput(e.target.value)}
+                aria-label="Custom character limit"
+              />
+            </div>
+          </div>
+
+          {customLimitState.error && (
+            <div role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+              <span>{customLimitState.error}</span>
+            </div>
+          )}
+
+          {customLimit !== null && customRemaining !== null && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`rounded-xl border p-4 space-y-2 ${
+                customExceeded ? 'border-red-200 bg-red-50/70' : 'border-emerald-200 bg-emerald-50/50'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className={customExceeded ? 'text-red-800' : 'text-emerald-900'}>
+                  {customExceeded
+                    ? `Limit exceeded by ${Math.abs(customRemaining)} characters`
+                    : `${customRemaining} characters remaining`}
+                </span>
+                <span className="font-mono text-slate-700">
+                  {metrics.total} / {customLimit}
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    customExceeded ? 'bg-red-500' : 'bg-emerald-600'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.round((metrics.total / customLimit) * 100))}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Platform Limit Progress Meters */}
       <Card>
         <CardContent className="p-4 sm:p-6 space-y-4">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-blue-600" />
-            Social Media & SEO Limits
+            Social Media &amp; SEO Limits
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -175,7 +312,6 @@ export function CharacterCounter() {
                     </span>
                   </div>
 
-                  {/* Progress bar */}
                   <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
                     <div
                       className={`h-full transition-all duration-300 ${
