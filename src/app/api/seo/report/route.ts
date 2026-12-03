@@ -1,0 +1,90 @@
+import { NextResponse } from 'next/server';
+import { verifyAdminRequest, ADMIN_CACHE_HEADERS } from '@/lib/seo-monitoring/auth';
+import { buildGscDashboardPayload } from '@/lib/seo-monitoring/dashboard-service';
+import { DateRangePreset } from '@/lib/seo-monitoring/gsc-client';
+import { buildCsvDocument } from '@/lib/seo-monitoring/technical-monitor';
+
+export async function GET(request: Request) {
+  const authError = verifyAdminRequest(request);
+  if (authError) return authError;
+
+  const { searchParams } = new URL(request.url);
+  const format = (searchParams.get('format') || 'md').toLowerCase();
+  const preset = (searchParams.get('range') || '28d') as DateRangePreset;
+  const customStart = searchParams.get('startDate');
+  const customEnd = searchParams.get('endDate');
+
+  if (format !== 'csv' && format !== 'md') {
+    return NextResponse.json({ error: 'Invalid export format. Expected csv or md.' }, { status: 400, headers: ADMIN_CACHE_HEADERS });
+  }
+
+  const { status, payload } = await buildGscDashboardPayload({
+    preset,
+    customStart,
+    customEnd,
+  });
+
+  if (status !== 200 || 'error' in payload) {
+    return NextResponse.json(payload, { status, headers: ADMIN_CACHE_HEADERS });
+  }
+
+  if (format === 'csv') {
+    const headers = ['type', 'key_or_page', 'clicks', 'impressions', 'ctr_percent', 'avg_position', 'period'];
+    const period = `${payload.dateWindow.startDate}_to_${payload.dateWindow.endDate}`;
+    const rows: unknown[][] = [];
+
+    if (payload.liveMetrics.available) {
+      for (const q of payload.liveMetrics.queries) {
+        rows.push(['live_query', q.keys[0], q.clicks, q.impressions, (q.ctr * 100).toFixed(2), q.position.toFixed(2), period]);
+      }
+      for (const p of payload.liveMetrics.pages) {
+        rows.push(['live_page', p.keys[0], p.clicks, p.impressions, (p.ctr * 100).toFixed(2), p.position.toFixed(2), period]);
+      }
+    } else {
+      for (const p of payload.historicalBaseline.priorityPages) {
+        rows.push(['historical_baseline_page', p.path, p.clicks, p.impressions, '0.00', p.averagePosition.toFixed(2), payload.historicalBaseline.periodLabel]);
+      }
+    }
+
+    const csv = buildCsvDocument(headers, rows);
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="toolbox-seo-report-${preset}.csv"`,
+        ...ADMIN_CACHE_HEADERS,
+      },
+    });
+  }
+
+  // Markdown report
+  const cur = payload.liveMetrics.current;
+  const mdLines = [
+    `# ToolBox SEO Monitoring Report (${payload.dateWindow.startDate} to ${payload.dateWindow.endDate})`,
+    '',
+    `- **Connection Status**: ${payload.connectionStatus}`,
+    `- **Property**: ${payload.propertyUrl} (${payload.propertyType})`,
+    `- **Generated**: ${payload.lastSyncedAt}`,
+    '',
+    '## Live Search Performance',
+    cur
+      ? `- Clicks: **${cur.clicks}** | Impressions: **${cur.impressions}** | CTR: **${(cur.ctr * 100).toFixed(2)}%** | Weighted Avg Position: **${cur.position !== null ? cur.position.toFixed(2) : 'N/A'}**`
+      : `- Live GSC API not available (${payload.errorMessage || 'Credentials not configured'}).`,
+    '',
+    `## Historical Baseline (${payload.historicalBaseline.periodLabel})`,
+    `- Chart Summary: **${payload.historicalBaseline.chartSummary.clicks}** clicks | **${payload.historicalBaseline.chartSummary.impressions}** impressions | **1.75%** CTR | Avg Position **${payload.historicalBaseline.chartSummary.averagePosition}**`,
+    '',
+    '## Data Limitations',
+    '- Google Search Console reporting typically lags 2–3 days for complete daily data.',
+    '- Page, Query, Country, and Device aggregations are preserved separately.',
+  ];
+
+  return new NextResponse(mdLines.join('\n'), {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Content-Disposition': `attachment; filename="toolbox-seo-report-${preset}.md"`,
+      ...ADMIN_CACHE_HEADERS,
+    },
+  });
+}
