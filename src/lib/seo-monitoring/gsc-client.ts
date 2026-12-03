@@ -1,4 +1,5 @@
 import { createSign } from 'crypto';
+import { createSafeErrorDiagnostic, logSafeMonitoringError } from '@/lib/seo-monitoring/safe-errors';
 
 export type DateRangePreset = '7d' | '14d' | '28d' | '90d' | 'custom';
 
@@ -205,6 +206,14 @@ export async function getGoogleAccessToken(
       ok: false,
       errorCode: 'UNCONFIGURED',
       message: 'Google Search Console service account credentials are not configured.',
+    };
+  }
+
+  if (/[\r\n\t\x00-\x1F\x7F\s]/.test(clientEmail)) {
+    return {
+      ok: false,
+      errorCode: 'AUTH_ERROR',
+      message: 'Google Search Console service account email format is invalid.',
     };
   }
 
@@ -416,11 +425,19 @@ export async function inspectUrlIndexStatus(
       inspectedAt,
     };
   } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+    const diag = createSafeErrorDiagnostic({
+      code: isTimeout ? 'GSC_UNAVAILABLE' : 'GSC_UNAVAILABLE',
+      operation: 'gsc-inspect',
+    });
+    logSafeMonitoringError(diag);
     return {
       url: inspectionUrl,
       ok: false,
       inspectedAt,
-      error: err instanceof Error ? err.message : 'URL Inspection failed',
+      error: isTimeout
+        ? 'URL Inspection request timed out.'
+        : 'URL Inspection request failed due to an upstream or network error.',
     };
   }
 }

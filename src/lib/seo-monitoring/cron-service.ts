@@ -17,6 +17,11 @@ import {
   verifyDistributedLockOwnership,
 } from '@/lib/seo-monitoring/redis-client';
 import {
+  createSafeErrorDiagnostic,
+  getSafeErrorMessage,
+  logSafeMonitoringError,
+} from '@/lib/seo-monitoring/safe-errors';
+import {
   CronMonitoringStatus,
   DailyMonitoringSnapshot,
   IndexingInspectionSnapshot,
@@ -163,9 +168,12 @@ export async function runDailySeoMonitoring(options: {
     }
 
     const fallbackStatus = buildDefaultCronMonitoringStatus({
+      lastAttemptedAt: new Date().toISOString(),
+      lastAttemptStatus: 'unavailable',
       redisConnectionStatus: lock.state,
       storageStatus: lock.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
-      storageError: lock.error || 'Upstash Redis distributed lock is unavailable.',
+      storageErrorCode: lock.errorCode ?? (lock.state === 'unconfigured' ? 'REDIS_NOT_CONFIGURED' : 'REDIS_UNAVAILABLE'),
+      storageError: lock.error || getSafeErrorMessage('REDIS_UNAVAILABLE'),
       storageNote:
         lock.state === 'unconfigured'
           ? 'Upstash Redis is not configured; monitoring run aborted to prevent unprotected execution.'
@@ -188,10 +196,12 @@ export async function runDailySeoMonitoring(options: {
     if (!persistedCtx.ok) {
       const unavailableStatus = buildDefaultCronMonitoringStatus({
         lastAttemptedAt: attemptedAt,
+        lastAttemptStatus: 'unavailable',
         lastDurationMs: Date.now() - startMs,
         redisConnectionStatus: persistedCtx.state,
         storageStatus: persistedCtx.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
-        storageError: persistedCtx.error || 'Failed to load persisted inspection context from Redis.',
+        storageErrorCode: persistedCtx.errorCode ?? 'REDIS_UNAVAILABLE',
+        storageError: persistedCtx.error || getSafeErrorMessage('REDIS_UNAVAILABLE'),
         storageNote: 'Upstash Redis read failed; monitoring run aborted.',
       });
       return {
@@ -263,7 +273,7 @@ export async function runDailySeoMonitoring(options: {
         for (const target of batch) {
           if (Date.now() - startMs >= deadlineMs) {
             if (!sanitizedError) {
-              sanitizedError = `Execution deadline (${deadlineMs}ms) reached; partial inspection batch completed.`;
+              sanitizedError = getSafeErrorMessage('MONITORING_DEADLINE_EXCEEDED');
             }
             break;
           }
@@ -326,12 +336,14 @@ export async function runDailySeoMonitoring(options: {
       scheduleDescription: 'Daily at 03:30 UTC (~9:00 AM IST, subject to Vercel Hobby scheduling window)',
       nextExpectedRun: getNextCronRunIso(),
       lastAttemptedAt: attemptedAt,
+      lastAttemptStatus: runStatus,
       lastSuccessAt,
       lastDurationMs: durationMs,
       gscConnectionStatus,
       redisConnectionStatus: 'connected',
       storageStatus: 'upstash-redis',
       storageNote: 'Persisted in Upstash Redis (Free Tier) with bounded TTL retention.',
+      storageErrorCode: null,
       storageError: null,
       urlsInspected: inspectionSnapshots.length,
       indexingChanges,
@@ -372,13 +384,22 @@ export async function runDailySeoMonitoring(options: {
       { fetchImpl }
     );
     if (!lockOwnerCheck.ok || !lockOwnerCheck.data) {
+      const diag = createSafeErrorDiagnostic({
+        code: lockOwnerCheck.errorCode ?? 'MONITORING_LOCK_CONFLICT',
+        operation: 'redis-lock',
+        durationMs: Date.now() - startMs,
+      });
+      logSafeMonitoringError(diag);
       return {
         ok: false,
         unavailable: true,
         status: {
           ...latestStatusNoHistory,
+          lastAttemptStatus: 'failed',
+          lastSuccessAt: previousLatest.lastSuccessAt,
           redisConnectionStatus: lockOwnerCheck.state,
           storageStatus: lockOwnerCheck.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
+          storageErrorCode: diag.code,
           storageError:
             lockOwnerCheck.error ||
             'Distributed lock ownership lost before persistence; aborted to prevent overwriting newer results.',
@@ -428,9 +449,12 @@ export async function runDailySeoMonitoring(options: {
         unavailable: true,
         status: {
           ...latestStatusNoHistory,
+          lastAttemptStatus: 'failed',
+          lastSuccessAt: previousLatest.lastSuccessAt,
           redisConnectionStatus: persistRes.state,
           storageStatus: persistRes.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
-          storageError: persistRes.error || 'Failed to persist monitoring run to Upstash Redis.',
+          storageErrorCode: persistRes.errorCode ?? 'REDIS_PERSISTENCE_FAILED',
+          storageError: persistRes.error || getSafeErrorMessage('REDIS_PERSISTENCE_FAILED'),
           storageNote: 'Monitoring run executed, but persistence to Upstash Redis failed.',
           recentHistory: previousLatest.recentHistory,
         },
@@ -451,16 +475,23 @@ export async function runDailySeoMonitoring(options: {
       },
       sitemapUrlCount: technical.sitemapUrlCount,
     };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Scheduled monitoring run failed.';
+  } catch {
+    const diag = createSafeErrorDiagnostic({
+      code: 'INTERNAL_MONITORING_ERROR',
+      operation: 'cron-run',
+      durationMs: Date.now() - startMs,
+    });
+    logSafeMonitoringError(diag);
     return {
       ok: false,
       status: buildDefaultCronMonitoringStatus({
         lastAttemptedAt: attemptedAt,
+        lastAttemptStatus: 'failed',
         lastDurationMs: Date.now() - startMs,
         redisConnectionStatus: 'connected',
         storageStatus: 'upstash-redis',
-        sanitizedError: msg,
+        storageErrorCode: diag.code,
+        sanitizedError: diag.message,
       }),
       sitemapUrlCount: 0,
     };

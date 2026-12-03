@@ -34,17 +34,24 @@ async function handleScheduledRun(request: Request) {
   }
 
   const httpStatus = result.unavailable || !result.ok ? 503 : 200;
+  const safeFailureMessage =
+    httpStatus !== 200
+      ? result.status.storageError || result.status.sanitizedError || 'Scheduled monitoring run failed.'
+      : undefined;
 
   return NextResponse.json(
     {
       ok: result.ok,
+      error: safeFailureMessage,
       ranAt: result.status.lastAttemptedAt,
+      lastAttemptStatus: result.status.lastAttemptStatus,
       lastSuccessAt: result.status.lastSuccessAt,
       durationMs: result.status.lastDurationMs,
       gscConfigured: result.status.gscConnectionStatus !== 'unconfigured',
       gscConnectionStatus: result.status.gscConnectionStatus,
       redisConnectionStatus: result.status.redisConnectionStatus,
       storageStatus: result.status.storageStatus,
+      storageErrorCode: result.status.storageErrorCode,
       storageError: result.status.storageError,
       sitemapUrlCount: result.sitemapUrlCount,
       urlsInspected: result.status.urlsInspected,

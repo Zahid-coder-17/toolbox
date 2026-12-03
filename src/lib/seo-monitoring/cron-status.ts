@@ -1,5 +1,9 @@
 import { getGscConfigStatus } from '@/lib/seo-monitoring/gsc-client';
 import {
+  SafeMonitoringErrorCode,
+  getSafeErrorMessage,
+} from '@/lib/seo-monitoring/safe-errors';
+import {
   RedisConnectionState,
   executeRedisCommand,
   executeRedisPipeline,
@@ -92,12 +96,14 @@ export interface CronMonitoringStatus {
   scheduleDescription: string;
   nextExpectedRun: string;
   lastAttemptedAt: string | null;
+  lastAttemptStatus?: 'success' | 'partial' | 'failed' | 'unavailable';
   lastSuccessAt: string | null;
   lastDurationMs: number | null;
   gscConnectionStatus: 'connected' | 'unconfigured' | 'error';
   redisConnectionStatus: RedisConnectionState;
   storageStatus: 'upstash-redis' | 'unconfigured' | 'unavailable';
   storageNote: string;
+  storageErrorCode: SafeMonitoringErrorCode | null;
   storageError: string | null;
   urlsInspected: number;
   indexingChanges: number;
@@ -159,6 +165,7 @@ export function buildDefaultCronMonitoringStatus(
     scheduleDescription: 'Daily at 03:30 UTC (~9:00 AM IST, subject to Vercel Hobby scheduling window)',
     nextExpectedRun: getNextCronRunIso(),
     lastAttemptedAt: null,
+    lastAttemptStatus: undefined,
     lastSuccessAt: null,
     lastDurationMs: null,
     gscConnectionStatus: gsc.configured ? 'connected' : 'unconfigured',
@@ -168,6 +175,7 @@ export function buildDefaultCronMonitoringStatus(
       redisState === 'unconfigured'
         ? 'Upstash Redis credentials (UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN) are not configured.'
         : 'Upstash Redis connection has not been verified yet.',
+    storageErrorCode: redis.configErrorCode,
     storageError: redis.configError,
     urlsInspected: 0,
     indexingChanges: 0,
@@ -211,8 +219,9 @@ export async function loadCronMonitoringStatus(
       ...base,
       redisConnectionStatus: 'unavailable',
       storageStatus: 'unavailable',
-      storageError: config.configError,
-      storageNote: config.configError || 'Invalid Upstash Redis configuration.',
+      storageErrorCode: 'REDIS_INVALID_CONFIGURATION',
+      storageError: config.configError || getSafeErrorMessage('REDIS_INVALID_CONFIGURATION'),
+      storageNote: getSafeErrorMessage('REDIS_INVALID_CONFIGURATION'),
     };
   }
 
@@ -223,7 +232,7 @@ export async function loadCronMonitoringStatus(
       ['GET', REDIS_KEYS.QUEUE_CURSOR],
       ['ZREVRANGE', REDIS_KEYS.DAILY_INDEX, 0, historyLimit - 1],
     ],
-    { fetchImpl: options.fetchImpl }
+    { fetchImpl: options.fetchImpl, operation: 'redis-read' }
   );
 
   if (!readPipe.ok || !readPipe.data) {
@@ -231,7 +240,8 @@ export async function loadCronMonitoringStatus(
       ...base,
       redisConnectionStatus: readPipe.state,
       storageStatus: readPipe.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
-      storageError: readPipe.error || 'Failed to read persisted monitoring state from Redis.',
+      storageErrorCode: readPipe.errorCode ?? 'REDIS_UNAVAILABLE',
+      storageError: readPipe.error || getSafeErrorMessage('REDIS_UNAVAILABLE'),
       storageNote: 'Upstash Redis is unreachable; persisted monitoring state could not be loaded.',
     };
   }
@@ -263,6 +273,7 @@ export async function loadCronMonitoringStatus(
     gscConnectionStatus: base.gscConnectionStatus,
     redisConnectionStatus: 'connected',
     storageStatus: 'upstash-redis',
+    storageErrorCode: null,
     storageError: null,
     storageNote: 'Persisted in Upstash Redis (Free Tier) with bounded TTL retention.',
     queueCursor: parsedLatest?.queueCursor ?? parsedCursor,
@@ -280,6 +291,7 @@ export async function loadPersistedInspectionContext(
   state: RedisConnectionState;
   cursor: number;
   urlStates: Record<string, PersistedUrlState>;
+  errorCode?: SafeMonitoringErrorCode;
   error?: string;
 }> {
   const pipeRes = await executeRedisPipeline(
@@ -287,7 +299,7 @@ export async function loadPersistedInspectionContext(
       ['GET', REDIS_KEYS.QUEUE_CURSOR],
       ['HGETALL', REDIS_KEYS.URL_STATES_HASH],
     ],
-    { fetchImpl: options.fetchImpl }
+    { fetchImpl: options.fetchImpl, operation: 'redis-read' }
   );
 
   if (!pipeRes.ok || !pipeRes.data) {
@@ -296,6 +308,7 @@ export async function loadPersistedInspectionContext(
       state: pipeRes.state,
       cursor: 0,
       urlStates: {},
+      errorCode: pipeRes.errorCode,
       error: pipeRes.error,
     };
   }
@@ -348,7 +361,7 @@ export async function persistDailyMonitoringRun(
     nextCursor: number;
   },
   options: { fetchImpl?: typeof fetch } = {}
-): Promise<{ ok: boolean; state: RedisConnectionState; error?: string }> {
+): Promise<{ ok: boolean; state: RedisConnectionState; errorCode?: SafeMonitoringErrorCode; error?: string }> {
   const dayScore = Date.parse(`${params.date}T00:00:00.000Z`) || Date.now();
   const commands: (string | number)[][] = [
     ['SET', REDIS_KEYS.STATUS_LATEST, JSON.stringify(params.latestStatus)],
@@ -395,12 +408,13 @@ export async function persistDailyMonitoringRun(
     commands.push(hsetArgs);
   }
 
-  const pipeRes = await executeRedisPipeline(commands, { fetchImpl: options.fetchImpl });
+  const pipeRes = await executeRedisPipeline(commands, { fetchImpl: options.fetchImpl, operation: 'redis-write' });
   if (!pipeRes.ok) {
     return {
       ok: false,
       state: pipeRes.state,
-      error: pipeRes.error || 'Failed to persist daily monitoring snapshot to Redis.',
+      errorCode: pipeRes.errorCode ?? 'REDIS_PERSISTENCE_FAILED',
+      error: pipeRes.error || getSafeErrorMessage('REDIS_PERSISTENCE_FAILED'),
     };
   }
 

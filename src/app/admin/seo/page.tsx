@@ -242,15 +242,31 @@ export default function SEODashboardPage() {
     setCronMessage(null);
     try {
       const res = await fetch('/api/seo/cron', { method: 'POST', cache: 'no-store' });
-      const json = (await res.json()) as { ok?: boolean; error?: string; ranAt?: string; urlsInspected?: number; issuesFound?: number };
-      if (!res.ok || json.error) {
-        setCronMessage(json.error || `HTTP ${res.status}`);
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        storageError?: string;
+        storageErrorCode?: string;
+        sanitizedError?: string;
+        ranAt?: string;
+        urlsInspected?: number;
+        issuesFound?: number;
+      };
+      if (!res.ok || !json.ok || json.error) {
+        const msg =
+          json.error ||
+          json.storageError ||
+          json.sanitizedError ||
+          `Monitoring check failed (HTTP ${res.status}).`;
+        const codeSuffix = json.storageErrorCode ? ` [${json.storageErrorCode}]` : '';
+        setCronMessage(`Run failed${codeSuffix}: ${msg}`);
+        await loadGsc();
       } else {
         setCronMessage(`Daily check completed at ${json.ranAt}: ${json.urlsInspected ?? 0} URLs inspected, ${json.issuesFound ?? 0} technical issues.`);
         await loadGsc();
       }
-    } catch (err) {
-      setCronMessage(err instanceof Error ? err.message : 'Cron execution failed');
+    } catch {
+      setCronMessage('Monitoring check failed due to a network or request error.');
     } finally {
       setCronRunning(false);
     }
@@ -1058,7 +1074,7 @@ export default function SEODashboardPage() {
                 <div>GSC Connection: <strong>{data.connectionStatus}</strong> ({data.propertyUrl})</div>
                 <div>Redis Connection Status: <strong>{data.monitoringStatus.redisConnectionStatus}</strong> | Persistent Storage: <strong>{data.monitoringStatus.storageStatus}</strong></div>
                 <div>Schedule Configured: <strong>{data.monitoringStatus.schedulingConfigured ? `Yes (${data.monitoringStatus.schedule})` : 'No'}</strong> — {data.monitoringStatus.scheduleDescription}</div>
-                <div>Last Attempted Execution: <strong>{data.monitoringStatus.lastAttemptedAt || 'Not yet recorded'}</strong></div>
+                <div>Last Attempted Execution: <strong>{data.monitoringStatus.lastAttemptedAt || 'Not yet recorded'}</strong>{data.monitoringStatus.lastAttemptStatus ? ` (${data.monitoringStatus.lastAttemptStatus})` : ''}</div>
                 <div>Last Successful Persisted Execution: <strong>{data.monitoringStatus.lastSuccessAt || 'Not yet observed'}</strong></div>
                 <div>Next Expected Execution: <strong>{data.monitoringStatus.nextExpectedRun}</strong></div>
                 <div>Execution Duration: <strong>{data.monitoringStatus.lastDurationMs !== null ? `${data.monitoringStatus.lastDurationMs} ms` : 'N/A'}</strong> | Queue Cursor: <strong>{data.monitoringStatus.queueCursor}</strong></div>
@@ -1067,7 +1083,9 @@ export default function SEODashboardPage() {
                 <div>Storage Details: {data.monitoringStatus.storageNote}</div>
                 <div>Dec 3, 2026 Indexing Baseline (Historical): <strong>{data.historicalIndexingBaseline.indexed}/{data.historicalIndexingBaseline.totalUrls}</strong> indexed ({data.historicalIndexingBaseline.indexingRatePercent}%)</div>
                 {data.monitoringStatus.storageError && (
-                  <div className="text-red-700">Storage Error: {data.monitoringStatus.storageError}</div>
+                  <div className="text-red-700">
+                    Storage Error{data.monitoringStatus.storageErrorCode ? ` (${data.monitoringStatus.storageErrorCode})` : ''}: {data.monitoringStatus.storageError}
+                  </div>
                 )}
                 {data.monitoringStatus.sanitizedError && (
                   <div className="text-amber-700">Sanitized Error: {data.monitoringStatus.sanitizedError}</div>

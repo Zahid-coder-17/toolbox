@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   classifyPositionBucket,
   computeAggregateMetrics,
@@ -647,6 +647,138 @@ describe('PHASE 8: SEO MONITORING, INTELLIGENCE & SECURITY SUITE', () => {
       expect(abortedRun.unavailable).toBe(true);
       expect(abortedRun.status.storageError).toContain('ownership lost');
       expect(store.strings.has(REDIS_KEYS.STATUS_LATEST)).toBe(false);
+    });
+  });
+
+  describe('Security Hardening: Credential Validation, Allowlisted Error Mapping & Secret Redaction', () => {
+    it('rejects quoted, multiline, env-assigned, combined URL+token, Bearer-prefixed, and embedded-credential Redis configs before any network call', () => {
+      const invalidCases: Array<{ url: string; token: string; label: string }> = [
+        { url: 'https://mock-upstash.upstash.io', token: '"synthetic-quoted-secret"', label: 'quoted token' },
+        { url: 'https://mock-upstash.upstash.io', token: 'synthetic-line1\nsynthetic-line2', label: 'multiline token' },
+        { url: 'https://mock-upstash.upstash.io', token: 'UPSTASH_REDIS_REST_TOKEN=synthetic-assign', label: 'env assignment token' },
+        { url: 'https://mock-upstash.upstash.io', token: 'https://mock-upstash.upstash.io synthetic-tok', label: 'combined url+token' },
+        { url: 'https://mock-upstash.upstash.io', token: 'Bearer synthetic-bearer-tok', label: 'Bearer prefix token' },
+        { url: 'https://user:pass@mock-upstash.upstash.io', token: 'synthetic-valid-token', label: 'embedded URL credentials' },
+        { url: 'https://evil.example.com', token: 'synthetic-valid-token', label: 'non-Upstash host' },
+        { url: 'https://mock-upstash.upstash.io?token=abc', token: 'synthetic-valid-token', label: 'URL query params' },
+      ];
+
+      for (const tc of invalidCases) {
+        process.env.UPSTASH_REDIS_REST_URL = tc.url;
+        process.env.UPSTASH_REDIS_REST_TOKEN = tc.token;
+        const cfg = getRedisConfigStatus();
+        expect(cfg.validConfig, tc.label).toBe(false);
+        expect(cfg.configErrorCode, tc.label).toBe('REDIS_INVALID_CONFIGURATION');
+        expect(cfg.configError, tc.label).not.toContain('synthetic');
+        expect(cfg.configError, tc.label).not.toContain('pass');
+      }
+    });
+
+    it('reproduces raw Headers.append exception containing synthetic secret and guarantees zero leakage across logs, API, dashboard, and exports', async () => {
+      const SYNTHETIC_SECRET = 'SYNTHETIC_SECRET_TOKEN_99887766';
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = SYNTHETIC_SECRET;
+      process.env.ADMIN_USERNAME = 'sec-admin';
+      process.env.ADMIN_PASSWORD = 'sec-password';
+      process.env.CRON_SECRET = 'sec-cron-secret';
+
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const origFetch = globalThis.fetch;
+
+      try {
+        // Simulate undici Headers.append TypeError containing the raw Authorization header & secret
+        const headerThrowFetch = (async () => {
+          throw new TypeError(`Headers.append: "Bearer ${SYNTHETIC_SECRET}" is an invalid header value.`);
+        }) as typeof fetch;
+
+        globalThis.fetch = headerThrowFetch;
+
+        const pingRes = await verifyRedisConnection({ fetchImpl: headerThrowFetch });
+        expect(pingRes.ok).toBe(false);
+        expect(pingRes.errorCode).toBe('REDIS_UNAVAILABLE');
+        expect(pingRes.error).not.toContain(SYNTHETIC_SECRET);
+        expect(pingRes.error).not.toContain('Headers.append');
+
+        // Verify cron endpoint 503 response sanitizes error
+        const cronReq = new Request('http://localhost/api/seo/cron', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer sec-cron-secret' },
+        });
+        const cronRes = await cronGet(cronReq);
+        expect(cronRes.status).toBe(503);
+        expect(cronRes.headers.get('cache-control')).toContain('no-store');
+        const cronText = await cronRes.text();
+        expect(cronText).not.toContain(SYNTHETIC_SECRET);
+        expect(cronText).not.toContain('Headers.append');
+
+        // Verify dashboard payload sanitizes error
+        const dash = await buildGscDashboardPayload({ preset: '28d', fetchImpl: headerThrowFetch });
+        expect(dash.status).toBe(200);
+        const dashText = JSON.stringify(dash.payload);
+        expect(dashText).not.toContain(SYNTHETIC_SECRET);
+        expect(dashText).not.toContain('Headers.append');
+
+        // Verify CSV & Markdown exports sanitize error
+        const authHeader = 'Basic ' + Buffer.from('sec-admin:sec-password').toString('base64');
+        const csvRes = await reportGet(
+          new Request('http://localhost/api/seo/report?format=csv&range=28d', {
+            headers: { Authorization: authHeader },
+          })
+        );
+        expect(csvRes.status).toBe(200);
+        expect(await csvRes.text()).not.toContain(SYNTHETIC_SECRET);
+
+        const mdRes = await reportGet(
+          new Request('http://localhost/api/seo/report?format=md&range=28d', {
+            headers: { Authorization: authHeader },
+          })
+        );
+        expect(mdRes.status).toBe(200);
+        expect(await mdRes.text()).not.toContain(SYNTHETIC_SECRET);
+
+        // Verify server logs never contain synthetic secrets or raw exception text
+        const loggedText = consoleSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+        expect(loggedText).toContain('[SEO-MONITORING]');
+        expect(loggedText).not.toContain(SYNTHETIC_SECRET);
+        expect(loggedText).not.toContain('Headers.append');
+      } finally {
+        globalThis.fetch = origFetch;
+        consoleSpy.mockRestore();
+      }
+    });
+
+    it('maps HTTP 401, 403, 429, and unexpected exceptions with synthetic secrets to safe allowlisted codes', async () => {
+      const SYNTHETIC_SECRET = 'SYNTHETIC_ERR_SECRET_112233';
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = SYNTHETIC_SECRET;
+
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        for (const [status, expectedCode] of [
+          [401, 'REDIS_AUTH_ERROR'],
+          [403, 'REDIS_AUTH_ERROR'],
+          [429, 'REDIS_RATE_LIMITED'],
+        ] as const) {
+          const res = await executeRedisCommand(['PING'], {
+            fetchImpl: (async () => new Response(`Upstream ${SYNTHETIC_SECRET}`, { status })) as typeof fetch,
+          });
+          expect(res.ok).toBe(false);
+          expect(res.errorCode).toBe(expectedCode);
+          expect(res.error).not.toContain(SYNTHETIC_SECRET);
+        }
+
+        const unexpectedErrRes = await executeRedisCommand(['PING'], {
+          fetchImpl: (async () => {
+            throw new Error(`Unexpected crash with ${SYNTHETIC_SECRET}`);
+          }) as typeof fetch,
+        });
+        expect(unexpectedErrRes.ok).toBe(false);
+        expect(unexpectedErrRes.errorCode).toBe('REDIS_UNAVAILABLE');
+        expect(unexpectedErrRes.error).not.toContain(SYNTHETIC_SECRET);
+        expect(consoleSpy.mock.calls.map((c) => c.join(' ')).join('\n')).not.toContain(SYNTHETIC_SECRET);
+      } finally {
+        consoleSpy.mockRestore();
+      }
     });
   });
 });
