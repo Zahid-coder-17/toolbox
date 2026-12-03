@@ -84,6 +84,10 @@ export default async function ArticlePage({
     .map((id) => getToolById(id))
     .filter(Boolean);
 
+  const relatedArticles = (article.relatedArticleSlugs || [])
+    .map((s) => getArticleBySlug(s))
+    .filter(Boolean);
+
   const articleSchema = generateArticleSchema(article);
   const breadcrumbSchema = generateBreadcrumbSchema([
     { name: 'Home', url: '/' },
@@ -195,6 +199,60 @@ export default async function ArticlePage({
                 ))}
               </div>
 
+              {section.bullets && section.bullets.length > 0 && (
+                <ul className="list-disc pl-6 space-y-2 text-base text-slate-700 leading-relaxed">
+                  {section.bullets.map((item, bIdx) => (
+                    <li key={bIdx}>{item}</li>
+                  ))}
+                </ul>
+              )}
+
+              {section.table && section.table.headers.length > 0 && (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                  <table className="min-w-full divide-y divide-slate-200 text-sm text-left">
+                    {section.table.caption && (
+                      <caption className="px-4 py-2.5 text-xs font-semibold text-slate-600 bg-slate-50 border-b border-slate-200 text-left">
+                        {section.table.caption}
+                      </caption>
+                    )}
+                    <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                      <tr>
+                        {section.table.headers.map((header, hIdx) => (
+                          <th key={hIdx} scope="col" className="px-4 py-3">
+                            {header}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {section.table.rows.map((row, rIdx) => (
+                        <tr key={rIdx} className="hover:bg-slate-50/70">
+                          {row.map((cell, cIdx) => (
+                            <td key={cIdx} className="px-4 py-3 align-top">
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {section.links && section.links.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {section.links.map((linkItem) => (
+                    <Link
+                      key={linkItem.href}
+                      href={linkItem.href}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/70 transition-colors"
+                    >
+                      {linkItem.label} <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  ))}
+                </div>
+              )}
+
               {section.keyTakeaway && (
                 <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-xs text-emerald-900 flex items-start gap-2.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -206,6 +264,29 @@ export default async function ArticlePage({
             </section>
           ))}
         </div>
+
+        {/* Related Guides */}
+        {relatedArticles.length > 0 && (
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-6 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Related Guides &amp; Tutorials</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {relatedArticles.map((rel) => rel && (
+                <Link
+                  key={rel.slug}
+                  href={`/blog/${rel.slug}`}
+                  className="group rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-200 hover:shadow-xs transition-all space-y-1.5"
+                >
+                  <div className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors leading-snug">
+                    {rel.title}
+                  </div>
+                  <div className="text-xs text-slate-500 line-clamp-2">
+                    {rel.description}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Footer Navigation & Related Tools */}
         <footer className="pt-8 border-t border-slate-200 space-y-6">

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { TOOLS, CATEGORIES, ToolCategory } from '@/config/tools';
+import { TOOLS, CATEGORIES, ToolCategory, getToolById } from '@/config/tools';
+import { ARTICLES, getArticleBySlug, getRelatedArticlesForTool } from '@/config/articles';
 import {
   getSiteUrl,
   getCanonicalUrl,
@@ -238,10 +239,11 @@ describe('PRODUCTION SEO & STRUCTURED DATA SUITE', () => {
   describe('Sitemap & Robots.txt', () => {
     it('generates complete XML sitemap covering all production endpoints', () => {
       const entries = sitemap();
-      // 1 root + 4 categories + 24 tools + 1 blog + 4 articles + 5 legal/info = 39
-      expect(entries.length).toBe(39);
+      // 1 root + 4 categories + 24 tools + 1 blog + 8 articles + 5 legal/info = 43
+      expect(entries.length).toBe(43);
 
       const urls = entries.map((e) => e.url);
+      expect(new Set(urls).size).toBe(urls.length);
       const siteUrl = getSiteUrl();
 
       // Check root (matches canonical domain)
@@ -259,10 +261,13 @@ describe('PRODUCTION SEO & STRUCTURED DATA SUITE', () => {
 
       // Check Blog and Educational Articles
       expect(urls).toContain(`${siteUrl}/blog`);
-      expect(urls).toContain(`${siteUrl}/blog/how-to-compress-images-without-losing-quality`);
-      expect(urls).toContain(`${siteUrl}/blog/guide-to-merging-pdfs-securely`);
-      expect(urls).toContain(`${siteUrl}/blog/understanding-loan-emi-amortization`);
-      expect(urls).toContain(`${siteUrl}/blog/calculating-reading-time-and-speaking-speed`);
+      ARTICLES.forEach((article) => {
+        expect(urls).toContain(`${siteUrl}/blog/${article.slug}`);
+      });
+      expect(urls).toContain(`${siteUrl}/blog/how-to-resize-image-in-pixels`);
+      expect(urls).toContain(`${siteUrl}/blog/how-to-count-characters-with-and-without-spaces`);
+      expect(urls).toContain(`${siteUrl}/blog/how-to-reduce-pdf-file-size-online`);
+      expect(urls).toContain(`${siteUrl}/blog/how-to-compare-text-and-code-online`);
 
       // Check info pages
       expect(urls).toContain(`${siteUrl}/privacy`);
@@ -311,6 +316,70 @@ describe('PRODUCTION SEO & STRUCTURED DATA SUITE', () => {
       const resizerTool = TOOLS.find((t) => t.id === 'image-resizer');
       const resizerFaqText = resizerTool?.faqs.map((f) => f.answer).join(' ') || '';
       expect(resizerFaqText).not.toContain('1080x1080');
+    });
+  });
+
+  describe('Phase 5 Content SEO & Article Optimization', () => {
+    it('ensures all 8 articles have unique slugs, titles, primary keywords, and valid structured data', () => {
+      expect(ARTICLES.length).toBe(8);
+      const slugs = ARTICLES.map((a) => a.slug);
+      const titles = ARTICLES.map((a) => a.title);
+      const primaryKeywords = ARTICLES.map((a) => a.primaryKeyword.toLowerCase());
+
+      expect(new Set(slugs).size).toBe(8);
+      expect(new Set(titles).size).toBe(8);
+      expect(new Set(primaryKeywords).size).toBe(8);
+
+      ARTICLES.forEach((article) => {
+        expect(getArticleBySlug(article.slug)).toBeDefined();
+        expect(article.description.length).toBeGreaterThanOrEqual(80);
+        expect(new Date(article.datePublished).toString()).not.toBe('Invalid Date');
+        expect(new Date(article.dateModified).toString()).not.toBe('Invalid Date');
+
+        const schema = generateArticleSchema(article);
+        expect(schema['@type']).toBe('Article');
+        expect(schema.url).toBe(`${getSiteUrl()}/blog/${article.slug}`);
+        expect(schema.mainEntityOfPage['@id']).toBe(`${getSiteUrl()}/blog/${article.slug}`);
+      });
+    });
+
+    it('validates all internal links, related tools, related articles, and non-cannibalization', () => {
+      const validHrefs = new Set<string>([
+        '/',
+        '/blog',
+        ...Object.values(CATEGORIES).map((c) => c.href),
+        ...TOOLS.map((t) => t.href),
+        ...ARTICLES.map((a) => `/blog/${a.slug}`),
+      ]);
+
+      ARTICLES.forEach((article) => {
+        expect(article.relatedToolIds.length).toBeGreaterThan(0);
+        article.relatedToolIds.forEach((toolId) => {
+          expect(getToolById(toolId)).toBeDefined();
+        });
+
+        (article.relatedArticleSlugs || []).forEach((relSlug) => {
+          expect(getArticleBySlug(relSlug)).toBeDefined();
+        });
+
+        article.sections.forEach((section) => {
+          (section.links || []).forEach((link) => {
+            expect(validHrefs.has(link.href)).toBe(true);
+          });
+        });
+      });
+
+      // Verify all 4 priority tools discover their supporting articles
+      expect(getRelatedArticlesForTool('image-resizer').some((a) => a.slug === 'how-to-resize-image-in-pixels')).toBe(true);
+      expect(getRelatedArticlesForTool('character-counter').some((a) => a.slug === 'how-to-count-characters-with-and-without-spaces')).toBe(true);
+      expect(getRelatedArticlesForTool('pdf-compressor').some((a) => a.slug === 'how-to-reduce-pdf-file-size-online')).toBe(true);
+      expect(getRelatedArticlesForTool('text-diff-checker').some((a) => a.slug === 'how-to-compare-text-and-code-online')).toBe(true);
+
+      // Verify informational article primary keywords do not duplicate transactional tool titles
+      const toolTitlesLower = new Set(TOOLS.map((t) => t.metaTitle.toLowerCase()));
+      ARTICLES.forEach((article) => {
+        expect(toolTitlesLower.has(article.title.toLowerCase())).toBe(false);
+      });
     });
   });
 });
