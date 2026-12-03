@@ -12,59 +12,197 @@ import {
   PrioritizedIndexingTarget,
 } from '@/lib/seo-monitoring/baseline-and-inventories';
 import {
+  acquireDistributedLock,
+  releaseDistributedLock,
+  verifyDistributedLockOwnership,
+} from '@/lib/seo-monitoring/redis-client';
+import {
   CronMonitoringStatus,
+  DailyMonitoringSnapshot,
   IndexingInspectionSnapshot,
-  getCronMonitoringStatus,
+  InspectionChangeType,
+  PersistedUrlState,
+  REDIS_KEYS,
+  REDIS_RETENTION_SECONDS,
+  buildDefaultCronMonitoringStatus,
   getNextCronRunIso,
-  isCronRunningFlag,
-  setCronRunningFlag,
-  updateCronMonitoringStatus,
+  loadCronMonitoringStatus,
+  loadPersistedInspectionContext,
+  persistDailyMonitoringRun,
 } from '@/lib/seo-monitoring/cron-status';
 
 const DAILY_INSPECTION_BATCH_SIZE = 4;
+const DEFAULT_MAX_EXECUTION_MS = 45_000; // 45s bounded deadline vs 300s Redis lock TTL
 
 /**
- * Selects a bounded rotating batch (max 4 URLs/day) from the 14 prioritized indexing targets.
+ * Selects a bounded rotating batch (max 4 URLs/day) from the 14 prioritized indexing targets
+ * starting at the persisted queue cursor.
+ */
+export function selectRotatingInspectionBatch(
+  cursor: number = 0,
+  batchSize: number = DAILY_INSPECTION_BATCH_SIZE
+): { batch: PrioritizedIndexingTarget[]; nextCursor: number } {
+  const cappedSize = Math.min(5, Math.max(1, batchSize));
+  const total = PRIORITIZED_INDEXING_URLS.length;
+  const safeCursor = ((Math.floor(cursor) % total) + total) % total;
+  const batch: PrioritizedIndexingTarget[] = [];
+  for (let i = 0; i < cappedSize; i++) {
+    batch.push(PRIORITIZED_INDEXING_URLS[(safeCursor + i) % total]);
+  }
+  const nextCursor = (safeCursor + cappedSize) % total;
+  return { batch, nextCursor };
+}
+
+/**
+ * Deterministic day-index helper preserved for backward compatibility.
  */
 export function selectDailyInspectionBatch(
   dayIndex: number = Math.floor(Date.now() / 86_400_000),
   batchSize: number = DAILY_INSPECTION_BATCH_SIZE
 ): PrioritizedIndexingTarget[] {
-  const cappedSize = Math.min(5, Math.max(1, batchSize));
   const total = PRIORITIZED_INDEXING_URLS.length;
+  const cappedSize = Math.min(5, Math.max(1, batchSize));
   const start = ((dayIndex % Math.ceil(total / cappedSize)) * cappedSize) % total;
-  const batch: PrioritizedIndexingTarget[] = [];
-  for (let i = 0; i < cappedSize; i++) {
-    batch.push(PRIORITIZED_INDEXING_URLS[(start + i) % total]);
+  return selectRotatingInspectionBatch(start, cappedSize).batch;
+}
+
+export function isIndexedState(coverageState: string, verdict?: string): boolean {
+  const normalized = coverageState.trim().toLowerCase();
+  if (normalized === 'submitted and indexed') return true;
+  if (verdict && verdict.trim().toUpperCase() === 'PASS' && normalized.includes('indexed') && !normalized.includes('not indexed')) {
+    return true;
   }
-  return batch;
+  return false;
+}
+
+/**
+ * Classifies an inspection result against the persisted previous observation.
+ * - First observations are never counted as improvements or confirmed state changes.
+ * - Failed/unavailable inspections never overwrite previous valid state or count as regressions.
+ */
+export function classifyIndexingObservation(
+  previous: PersistedUrlState | undefined,
+  result: UrlInspectionResult
+): {
+  changeType: InspectionChangeType;
+  stateChanged: boolean;
+  previousState: string | null;
+} {
+  const coverage = result.coverageState?.trim() || '';
+  if (!result.ok || !coverage || coverage === 'Unavailable') {
+    return {
+      changeType: 'inspection-failed',
+      stateChanged: false,
+      previousState: previous ? previous.lastCoverageState : null,
+    };
+  }
+
+  if (!previous) {
+    return {
+      changeType: 'first-observation',
+      stateChanged: false,
+      previousState: null,
+    };
+  }
+
+  const prevIndexed = isIndexedState(previous.lastCoverageState, previous.lastVerdict);
+  const curIndexed = isIndexedState(coverage, result.verdict);
+
+  if (!prevIndexed && curIndexed) {
+    return {
+      changeType: 'confirmed-improvement',
+      stateChanged: true,
+      previousState: previous.lastCoverageState,
+    };
+  }
+
+  if (prevIndexed && !curIndexed) {
+    return {
+      changeType: 'confirmed-regression',
+      stateChanged: true,
+      previousState: previous.lastCoverageState,
+    };
+  }
+
+  return {
+    changeType: 'unchanged',
+    stateChanged: false,
+    previousState: previous.lastCoverageState,
+  };
 }
 
 export async function runDailySeoMonitoring(options: {
   fetchImpl?: typeof fetch;
   dayIndex?: number;
+  maxDurationMs?: number;
 } = {}): Promise<{
   ok: boolean;
   conflict?: boolean;
+  unavailable?: boolean;
   status: CronMonitoringStatus;
   sitemapUrlCount: number;
 }> {
-  if (isCronRunningFlag()) {
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  // Fail closed if Redis is unconfigured or unreachable to avoid unprotected concurrent runs
+  const lock = await acquireDistributedLock(
+    REDIS_KEYS.LOCK_DAILY_CRON,
+    REDIS_RETENTION_SECONDS.LOCK_TTL,
+    { fetchImpl }
+  );
+
+  if (!lock.acquired || !lock.token) {
+    if (lock.conflict) {
+      const currentStatus = await loadCronMonitoringStatus({ fetchImpl });
+      return {
+        ok: false,
+        conflict: true,
+        status: currentStatus,
+        sitemapUrlCount: 0,
+      };
+    }
+
+    const fallbackStatus = buildDefaultCronMonitoringStatus({
+      redisConnectionStatus: lock.state,
+      storageStatus: lock.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
+      storageError: lock.error || 'Upstash Redis distributed lock is unavailable.',
+      storageNote:
+        lock.state === 'unconfigured'
+          ? 'Upstash Redis is not configured; monitoring run aborted to prevent unprotected execution.'
+          : 'Upstash Redis is unavailable; monitoring run aborted to prevent overlapping execution.',
+    });
     return {
       ok: false,
-      conflict: true,
-      status: getCronMonitoringStatus(),
+      unavailable: true,
+      status: fallbackStatus,
       sitemapUrlCount: 0,
     };
   }
 
-  setCronRunningFlag(true);
   const startMs = Date.now();
   const attemptedAt = new Date().toISOString();
-  updateCronMonitoringStatus({ lastAttemptedAt: attemptedAt, sanitizedError: null });
+  const utcDate = attemptedAt.slice(0, 10);
 
   try {
-    const fetchImpl = options.fetchImpl ?? fetch;
+    const persistedCtx = await loadPersistedInspectionContext({ fetchImpl });
+    if (!persistedCtx.ok) {
+      const unavailableStatus = buildDefaultCronMonitoringStatus({
+        lastAttemptedAt: attemptedAt,
+        lastDurationMs: Date.now() - startMs,
+        redisConnectionStatus: persistedCtx.state,
+        storageStatus: persistedCtx.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
+        storageError: persistedCtx.error || 'Failed to load persisted inspection context from Redis.',
+        storageNote: 'Upstash Redis read failed; monitoring run aborted.',
+      });
+      return {
+        ok: false,
+        unavailable: true,
+        status: unavailableStatus,
+        sitemapUrlCount: 0,
+      };
+    }
+
+    const previousLatest = await loadCronMonitoringStatus({ fetchImpl });
     const gscConfig = getGscConfigStatus();
     const isSunday = new Date().getUTCDay() === 0;
     const technical = await runBoundedTechnicalAudit({
@@ -77,12 +215,21 @@ export async function runDailySeoMonitoring(options: {
       : 'unconfigured';
     let recommendationsCount = 0;
     let sanitizedError: string | null = null;
+    let gscMetrics: DailyMonitoringSnapshot['gscMetrics'] = null;
     const inspectionSnapshots: IndexingInspectionSnapshot[] = [];
+    const updatedUrlStates: PersistedUrlState[] = [];
+
+    const effectiveCursor =
+      options.dayIndex !== undefined
+        ? ((options.dayIndex * DAILY_INSPECTION_BATCH_SIZE) % PRIORITIZED_INDEXING_URLS.length)
+        : persistedCtx.cursor;
+    const { batch, nextCursor } = selectRotatingInspectionBatch(effectiveCursor, DAILY_INSPECTION_BATCH_SIZE);
 
     if (gscConfig.configured) {
       const dashRes = await buildGscDashboardPayload({
         preset: '28d',
         fetchImpl,
+        skipPersistedLoad: true,
       });
 
       if (dashRes.status === 200 && !('error' in dashRes.payload)) {
@@ -91,13 +238,35 @@ export async function runDailySeoMonitoring(options: {
         if (dashRes.payload.errorMessage) {
           sanitizedError = dashRes.payload.errorMessage;
         }
+        if (dashRes.payload.liveMetrics.available && dashRes.payload.liveMetrics.current) {
+          const cur = dashRes.payload.liveMetrics.current;
+          const prev = dashRes.payload.liveMetrics.previous;
+          gscMetrics = {
+            clicks: cur.clicks,
+            impressions: cur.impressions,
+            ctr: cur.ctr,
+            position: cur.position,
+            prevClicks: prev ? prev.clicks : null,
+            prevImpressions: prev ? prev.impressions : null,
+            prevCtr: prev ? prev.ctr : null,
+            prevPosition: prev ? prev.position : null,
+            startDate: dashRes.payload.dateWindow.startDate,
+            endDate: dashRes.payload.dateWindow.endDate,
+          };
+        }
       }
 
       const tokenRes = await getGoogleAccessToken(fetchImpl);
       if (tokenRes.ok && tokenRes.data) {
         const origin = getSiteUrl();
-        const batch = selectDailyInspectionBatch(options.dayIndex);
+        const deadlineMs = options.maxDurationMs ?? DEFAULT_MAX_EXECUTION_MS;
         for (const target of batch) {
+          if (Date.now() - startMs >= deadlineMs) {
+            if (!sanitizedError) {
+              sanitizedError = `Execution deadline (${deadlineMs}ms) reached; partial inspection batch completed.`;
+            }
+            break;
+          }
           const fullUrl = `${origin}${target.path}`;
           const res: UrlInspectionResult = await inspectUrlIndexStatus(
             tokenRes.data,
@@ -105,21 +274,36 @@ export async function runDailySeoMonitoring(options: {
             fullUrl,
             fetchImpl
           );
+          const previousPersisted = persistedCtx.urlStates[target.path];
+          const classification = classifyIndexingObservation(previousPersisted, res);
           const currentCoverage = res.coverageState || 'Unavailable';
-          const stateChanged =
-            res.ok && currentCoverage !== target.baselineState && currentCoverage !== 'Unavailable';
+          const currentVerdict = res.verdict || (res.ok ? 'UNKNOWN' : 'ERROR');
+
           inspectionSnapshots.push({
             url: fullUrl,
             path: target.path,
-            previousState: target.baselineState,
-            currentVerdict: res.verdict || (res.ok ? 'UNKNOWN' : 'ERROR'),
+            previousState: classification.previousState,
+            currentVerdict,
             currentCoverageState: currentCoverage,
             googleCanonical: res.googleCanonical || null,
             lastCrawlTime: res.lastCrawlTime || null,
-            stateChanged,
+            changeType: classification.changeType,
+            stateChanged: classification.stateChanged,
             inspectedAt: res.inspectedAt,
             error: res.error || null,
           });
+
+          if (classification.changeType !== 'inspection-failed') {
+            updatedUrlStates.push({
+              path: target.path,
+              lastCoverageState: currentCoverage,
+              lastVerdict: currentVerdict,
+              lastCrawlTime: res.lastCrawlTime || null,
+              googleCanonical: res.googleCanonical || null,
+              firstObservedAt: previousPersisted?.firstObservedAt || res.inspectedAt,
+              lastObservedAt: res.inspectedAt,
+            });
+          }
         }
       } else if (!sanitizedError && tokenRes.message) {
         sanitizedError = tokenRes.message;
@@ -128,42 +312,159 @@ export async function runDailySeoMonitoring(options: {
     }
 
     const durationMs = Date.now() - startMs;
-    const indexingChanges = inspectionSnapshots.filter((s) => s.stateChanged).length;
+    const confirmedImprovements = inspectionSnapshots.filter((s) => s.changeType === 'confirmed-improvement').length;
+    const confirmedRegressions = inspectionSnapshots.filter((s) => s.changeType === 'confirmed-regression').length;
+    const firstObservations = inspectionSnapshots.filter((s) => s.changeType === 'first-observation').length;
+    const inspectionFailures = inspectionSnapshots.filter((s) => s.changeType === 'inspection-failed').length;
+    const indexingChanges = confirmedImprovements + confirmedRegressions;
+    const lastSuccessAt = sanitizedError ? previousLatest.lastSuccessAt : new Date().toISOString();
+    const runStatus: DailyMonitoringSnapshot['status'] = sanitizedError ? 'partial' : 'success';
 
-    updateCronMonitoringStatus({
+    const latestStatusNoHistory: Omit<CronMonitoringStatus, 'recentHistory'> = {
+      schedulingConfigured: true,
+      schedule: '30 3 * * *',
+      scheduleDescription: 'Daily at 03:30 UTC (~9:00 AM IST, subject to Vercel Hobby scheduling window)',
+      nextExpectedRun: getNextCronRunIso(),
       lastAttemptedAt: attemptedAt,
-      lastSuccessAt: sanitizedError ? getCronMonitoringStatus().lastSuccessAt : new Date().toISOString(),
+      lastSuccessAt,
       lastDurationMs: durationMs,
+      gscConnectionStatus,
+      redisConnectionStatus: 'connected',
+      storageStatus: 'upstash-redis',
+      storageNote: 'Persisted in Upstash Redis (Free Tier) with bounded TTL retention.',
+      storageError: null,
       urlsInspected: inspectionSnapshots.length,
       indexingChanges,
+      confirmedImprovements,
+      confirmedRegressions,
+      firstObservations,
+      inspectionFailures,
+      technicalIssuesDetected: technical.issues.length,
+      recommendationsCount,
+      queueCursor: nextCursor,
+      sanitizedError,
+      latestInspections: inspectionSnapshots,
+    };
+
+    const existingToday = previousLatest.recentHistory.find((h) => h.date === utcDate);
+    const dailySnapshot: DailyMonitoringSnapshot = {
+      date: utcDate,
+      ranAt: attemptedAt,
+      lastSuccessAt,
+      durationMs,
+      status: runStatus,
+      gscConnectionStatus,
+      gscMetrics,
+      urlsInspected: (existingToday?.urlsInspected ?? 0) + inspectionSnapshots.length,
+      confirmedImprovements: (existingToday?.confirmedImprovements ?? 0) + confirmedImprovements,
+      confirmedRegressions: (existingToday?.confirmedRegressions ?? 0) + confirmedRegressions,
+      firstObservations: (existingToday?.firstObservations ?? 0) + firstObservations,
+      inspectionFailures: (existingToday?.inspectionFailures ?? 0) + inspectionFailures,
+      indexingChanges: (existingToday?.indexingChanges ?? 0) + indexingChanges,
       technicalIssuesDetected: technical.issues.length,
       recommendationsCount,
       sanitizedError,
-      latestInspections: inspectionSnapshots,
-    });
+    };
+
+    const lockOwnerCheck = await verifyDistributedLockOwnership(
+      REDIS_KEYS.LOCK_DAILY_CRON,
+      lock.token,
+      { fetchImpl }
+    );
+    if (!lockOwnerCheck.ok || !lockOwnerCheck.data) {
+      return {
+        ok: false,
+        unavailable: true,
+        status: {
+          ...latestStatusNoHistory,
+          redisConnectionStatus: lockOwnerCheck.state,
+          storageStatus: lockOwnerCheck.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
+          storageError:
+            lockOwnerCheck.error ||
+            'Distributed lock ownership lost before persistence; aborted to prevent overwriting newer results.',
+          storageNote: 'Execution aborted before Redis write because lock ownership was not verified.',
+          recentHistory: previousLatest.recentHistory,
+        },
+        sitemapUrlCount: technical.sitemapUrlCount,
+      };
+    }
+
+    const persistRes = await persistDailyMonitoringRun(
+      {
+        date: utcDate,
+        latestStatus: latestStatusNoHistory,
+        dailySnapshot,
+        executionLog: {
+          date: utcDate,
+          ranAt: attemptedAt,
+          durationMs,
+          status: runStatus,
+          lockTokenPrefix: lock.token.slice(0, 8),
+          inspectedPaths: batch.map((b) => b.path),
+          sanitizedError,
+        },
+        technicalAudit: {
+          date: utcDate,
+          auditedAt: technical.checkedAt,
+          auditedPages: technical.pagesAudited,
+          sitemapUrlCount: technical.sitemapUrlCount,
+          issuesCount: technical.issues.length,
+          topIssues: technical.issues.slice(0, 15).map((i) => ({
+            url: i.path,
+            severity: i.severity,
+            issue: i.detail,
+          })),
+        },
+        inspections: inspectionSnapshots,
+        updatedUrlStates,
+        nextCursor,
+      },
+      { fetchImpl }
+    );
+
+    if (!persistRes.ok) {
+      return {
+        ok: false,
+        unavailable: true,
+        status: {
+          ...latestStatusNoHistory,
+          redisConnectionStatus: persistRes.state,
+          storageStatus: persistRes.state === 'unconfigured' ? 'unconfigured' : 'unavailable',
+          storageError: persistRes.error || 'Failed to persist monitoring run to Upstash Redis.',
+          storageNote: 'Monitoring run executed, but persistence to Upstash Redis failed.',
+          recentHistory: previousLatest.recentHistory,
+        },
+        sitemapUrlCount: technical.sitemapUrlCount,
+      };
+    }
+
+    const updatedHistory = [
+      dailySnapshot,
+      ...previousLatest.recentHistory.filter((h) => h.date !== utcDate),
+    ].slice(0, 30);
 
     return {
       ok: true,
       status: {
-        ...getCronMonitoringStatus(),
-        nextExpectedRun: getNextCronRunIso(),
-        gscConnectionStatus,
+        ...latestStatusNoHistory,
+        recentHistory: updatedHistory,
       },
       sitemapUrlCount: technical.sitemapUrlCount,
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Scheduled monitoring run failed.';
-    updateCronMonitoringStatus({
-      lastAttemptedAt: attemptedAt,
-      lastDurationMs: Date.now() - startMs,
-      sanitizedError: msg,
-    });
     return {
       ok: false,
-      status: getCronMonitoringStatus(),
+      status: buildDefaultCronMonitoringStatus({
+        lastAttemptedAt: attemptedAt,
+        lastDurationMs: Date.now() - startMs,
+        redisConnectionStatus: 'connected',
+        storageStatus: 'upstash-redis',
+        sanitizedError: msg,
+      }),
       sitemapUrlCount: 0,
     };
   } finally {
-    setCronRunningFlag(false);
+    await releaseDistributedLock(REDIS_KEYS.LOCK_DAILY_CRON, lock.token, { fetchImpl });
   }
 }

@@ -18,7 +18,11 @@ import {
   PHASE2_INFERRED_MAPPINGS,
 } from '@/lib/seo-monitoring/baseline-and-inventories';
 import { generateSeoRecommendations } from '@/lib/seo-monitoring/recommendations';
-import { CronMonitoringStatus, getCronMonitoringStatus } from '@/lib/seo-monitoring/cron-status';
+import {
+  CronMonitoringStatus,
+  buildDefaultCronMonitoringStatus,
+  loadCronMonitoringStatus,
+} from '@/lib/seo-monitoring/cron-status';
 
 export interface GscDashboardPayload {
   configured: boolean;
@@ -109,6 +113,7 @@ export async function buildGscDashboardPayload(options: {
   customEnd?: string | null;
   minImpressions?: number;
   fetchImpl?: typeof fetch;
+  skipPersistedLoad?: boolean;
 }): Promise<{ status: number; payload: GscDashboardPayload | { error: string } }> {
   const { window: dateWindow, error: rangeError } = resolveDateRangeWindow(
     options.preset,
@@ -166,7 +171,9 @@ export async function buildGscDashboardPayload(options: {
     },
     historicalBaseline: HISTORICAL_GSC_BASELINE,
     historicalIndexingBaseline: HISTORICAL_INDEXING_BASELINE_2026_12_03,
-    monitoringStatus: getCronMonitoringStatus(),
+    monitoringStatus: options.skipPersistedLoad
+      ? buildDefaultCronMonitoringStatus()
+      : await loadCronMonitoringStatus({ fetchImpl: options.fetchImpl }),
     inferredMappings: PHASE2_INFERRED_MAPPINGS,
     competitors: COMPETITOR_SNAPSHOTS,
     backlinkProspects: BACKLINK_PROSPECTS,

@@ -23,13 +23,24 @@ import path from 'path';
 import { NextRequest } from 'next/server';
 import { middleware } from '@/middleware';
 import {
+  REDIS_KEYS,
+  REDIS_RETENTION_SECONDS,
   getNextCronRunIso,
-  setCronRunningFlag,
+  loadCronMonitoringStatus,
 } from '@/lib/seo-monitoring/cron-status';
 import {
+  classifyIndexingObservation,
   runDailySeoMonitoring,
   selectDailyInspectionBatch,
+  selectRotatingInspectionBatch,
 } from '@/lib/seo-monitoring/cron-service';
+import {
+  acquireDistributedLock,
+  executeRedisCommand,
+  getRedisConfigStatus,
+  releaseDistributedLock,
+  verifyRedisConnection,
+} from '@/lib/seo-monitoring/redis-client';
 import {
   HISTORICAL_INDEXING_BASELINE_2026_12_03,
   PRIORITIZED_INDEXING_URLS,
@@ -234,6 +245,11 @@ describe('PHASE 8: SEO MONITORING, INTELLIGENCE & SECURITY SUITE', () => {
         headers: { Authorization: 'Bearer wrong-secret' },
       });
       expect(middleware(invalidReq).status).toBe(401);
+
+      const gscWithBearerReq = new NextRequest('http://localhost/api/seo/gsc', {
+        headers: { Authorization: 'Bearer super-secret-cron-token' },
+      });
+      expect(middleware(gscWithBearerReq).status).toBe(401);
     });
   });
 
@@ -258,24 +274,379 @@ describe('PHASE 8: SEO MONITORING, INTELLIGENCE & SECURITY SUITE', () => {
       const day1 = selectDailyInspectionBatch(1, 4);
       expect(day1.length).toBe(4);
       expect(day1[0].path).toBe('/tools/text/json-formatter');
+
+      const rot0 = selectRotatingInspectionBatch(0, 4);
+      expect(rot0.nextCursor).toBe(4);
+      const rot3 = selectRotatingInspectionBatch(12, 4);
+      expect(rot3.batch.length).toBe(4);
+      expect(rot3.nextCursor).toBe(2);
+    });
+  });
+
+  describe('Upstash Redis Persistent Monitoring, Distributed Locking & Indexing State (Mocked Redis)', () => {
+    function createMockRedisStore() {
+      const strings = new Map<string, { value: string; ttl?: number }>();
+      const hashes = new Map<string, Map<string, string>>();
+      const zsets = new Map<string, Map<string, number>>();
+      const recordedTtls = new Map<string, number>();
+
+      const runCmd = (cmd: (string | number)[]): unknown => {
+        const op = String(cmd[0]).toUpperCase();
+        if (op === 'PING') return 'PONG';
+        if (op === 'GET') {
+          return strings.get(String(cmd[1]))?.value ?? null;
+        }
+        if (op === 'SET') {
+          const key = String(cmd[1]);
+          const val = String(cmd[2]);
+          const args = cmd.slice(3).map((a) => String(a).toUpperCase());
+          const hasNx = args.includes('NX');
+          const exIdx = args.indexOf('EX');
+          const ttl = exIdx !== -1 ? Number(cmd[3 + exIdx + 1]) : undefined;
+          if (hasNx && strings.has(key)) return null;
+          strings.set(key, { value: val, ttl });
+          if (ttl !== undefined) recordedTtls.set(key, ttl);
+          return 'OK';
+        }
+        if (op === 'EVAL') {
+          const key = String(cmd[3]);
+          const token = String(cmd[4]);
+          if (strings.get(key)?.value === token) {
+            strings.delete(key);
+            return 1;
+          }
+          return 0;
+        }
+        if (op === 'HGETALL') {
+          const h = hashes.get(String(cmd[1]));
+          if (!h) return [];
+          const out: string[] = [];
+          for (const [k, v] of h.entries()) out.push(k, v);
+          return out;
+        }
+        if (op === 'HSET') {
+          const key = String(cmd[1]);
+          let h = hashes.get(key);
+          if (!h) {
+            h = new Map();
+            hashes.set(key, h);
+          }
+          for (let i = 2; i + 1 < cmd.length; i += 2) {
+            h.set(String(cmd[i]), String(cmd[i + 1]));
+          }
+          return 1;
+        }
+        if (op === 'ZADD') {
+          const key = String(cmd[1]);
+          const score = Number(cmd[2]);
+          const member = String(cmd[3]);
+          let z = zsets.get(key);
+          if (!z) {
+            z = new Map();
+            zsets.set(key, z);
+          }
+          z.set(member, score);
+          return 1;
+        }
+        if (op === 'ZREVRANGE') {
+          const z = zsets.get(String(cmd[1]));
+          if (!z) return [];
+          const start = Number(cmd[2]);
+          const stop = Number(cmd[3]);
+          const sorted = [...z.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
+          return sorted.slice(start, stop + 1);
+        }
+        if (op === 'ZREMRANGEBYRANK') {
+          const z = zsets.get(String(cmd[1]));
+          if (!z) return 0;
+          const stop = Number(cmd[3]);
+          const sorted = [...z.entries()].sort((a, b) => a[1] - b[1]);
+          const maxKeep = stop < 0 ? Math.abs(stop) - 1 : sorted.length;
+          if (sorted.length > maxKeep) {
+            const toRemove = sorted.slice(0, sorted.length - maxKeep);
+            for (const [m] of toRemove) z.delete(m);
+            return toRemove.length;
+          }
+          return 0;
+        }
+        if (op === 'MGET') {
+          return cmd.slice(1).map((k) => strings.get(String(k))?.value ?? null);
+        }
+        return null;
+      };
+
+      const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith('https://mock-upstash.upstash.io')) {
+          const body = JSON.parse(String(init?.body || '[]')) as unknown;
+          if (url.endsWith('/pipeline')) {
+            const cmds = body as (string | number)[][];
+            return new Response(JSON.stringify(cmds.map((c) => ({ result: runCmd(c) }))), { status: 200 });
+          }
+          return new Response(JSON.stringify({ result: runCmd(body as (string | number)[]) }), { status: 200 });
+        }
+        return new Response(
+          '<html><head><title>T</title><meta name="description" content="D"><link rel="canonical" href="https://toolbox-1llw.vercel.app"></head><body><h1>H</h1></body></html>',
+          { status: 200 }
+        );
+      }) as typeof fetch;
+
+      return { strings, hashes, zsets, recordedTtls, fetchImpl };
+    }
+
+    it('detects missing, non-HTTPS, and valid Redis configurations', () => {
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      expect(getRedisConfigStatus().configured).toBe(false);
+
+      process.env.UPSTASH_REDIS_REST_URL = 'http://insecure.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'tok';
+      const insecure = getRedisConfigStatus();
+      expect(insecure.configured).toBe(true);
+      expect(insecure.validConfig).toBe(false);
+
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-redis-token-123';
+      const valid = getRedisConfigStatus();
+      expect(valid.configured).toBe(true);
+      expect(valid.validConfig).toBe(true);
     });
 
-    it('runs bounded daily monitoring, handles duplicate-run lock, and computes next 03:30 UTC run', async () => {
-      const nextRun = getNextCronRunIso(new Date('2026-12-03T02:00:00Z'));
-      expect(nextRun).toBe('2026-12-03T03:30:00.000Z');
-      const nextDayRun = getNextCronRunIso(new Date('2026-12-03T04:00:00Z'));
-      expect(nextDayRun).toBe('2026-12-04T03:30:00.000Z');
+    it('handles invalid credentials, network timeouts, and malformed Redis responses safely', async () => {
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'bad-token';
 
-      setCronRunningFlag(true);
-      const conflictRes = await runDailySeoMonitoring();
-      expect(conflictRes.conflict).toBe(true);
-      setCronRunningFlag(false);
+      const unauthFetch = (async () => new Response('Unauthorized', { status: 401 })) as typeof fetch;
+      const unauthRes = await verifyRedisConnection({ fetchImpl: unauthFetch });
+      expect(unauthRes.ok).toBe(false);
+      expect(unauthRes.state).toBe('unavailable');
+      expect(unauthRes.error).not.toContain('bad-token');
 
-      const mockHtmlFetch = async () => new Response('<html><head><title>T</title><meta name="description" content="D"><link rel="canonical" href="https://toolbox-1llw.vercel.app"></head><body><h1>H</h1></body></html>', { status: 200 });
-      const okRes = await runDailySeoMonitoring({ fetchImpl: mockHtmlFetch as typeof fetch });
-      expect(okRes.ok).toBe(true);
-      expect(okRes.status.storageStatus).toBe('ephemeral-in-memory');
-      expect(okRes.status.gscConnectionStatus).toBe('unconfigured');
+      const timeoutFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      }) as typeof fetch;
+      const timeoutRes = await executeRedisCommand(['PING'], { fetchImpl: timeoutFetch, timeoutMs: 15 });
+      expect(timeoutRes.ok).toBe(false);
+      expect(timeoutRes.state).toBe('unavailable');
+      expect(timeoutRes.error).toContain('timed out');
+
+      const malformedFetch = (async () => new Response(JSON.stringify({ unexpected: true }), { status: 200 })) as typeof fetch;
+      const malformedRes = await verifyRedisConnection({ fetchImpl: malformedFetch });
+      expect(malformedRes.ok).toBe(false);
+      expect(malformedRes.state).toBe('unavailable');
+    });
+
+    it('fails closed on missing Redis credentials and never starts unprotected cron runs', async () => {
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      const res = await runDailySeoMonitoring();
+      expect(res.ok).toBe(false);
+      expect(res.unavailable).toBe(true);
+      expect(res.status.storageStatus).toBe('unconfigured');
+    });
+
+    it('enforces atomic distributed lock acquisition, ownership-verified release, and concurrent run protection', async () => {
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-redis-token-123';
+      const store = createMockRedisStore();
+
+      const lock1 = await acquireDistributedLock(REDIS_KEYS.LOCK_DAILY_CRON, 300, { fetchImpl: store.fetchImpl });
+      expect(lock1.acquired).toBe(true);
+      expect(lock1.token).toBeTruthy();
+
+      const lock2 = await acquireDistributedLock(REDIS_KEYS.LOCK_DAILY_CRON, 300, { fetchImpl: store.fetchImpl });
+      expect(lock2.acquired).toBe(false);
+      expect(lock2.conflict).toBe(true);
+
+      const concurrentRun = await runDailySeoMonitoring({ fetchImpl: store.fetchImpl });
+      expect(concurrentRun.ok).toBe(false);
+      expect(concurrentRun.conflict).toBe(true);
+
+      // Wrong ownership token cannot release lock
+      const wrongRelease = await releaseDistributedLock(REDIS_KEYS.LOCK_DAILY_CRON, 'wrong-token', {
+        fetchImpl: store.fetchImpl,
+      });
+      expect(wrongRelease.data).toBe(false);
+      expect(store.strings.has(REDIS_KEYS.LOCK_DAILY_CRON)).toBe(true);
+
+      // Correct ownership token releases lock
+      const rightRelease = await releaseDistributedLock(REDIS_KEYS.LOCK_DAILY_CRON, lock1.token!, {
+        fetchImpl: store.fetchImpl,
+      });
+      expect(rightRelease.data).toBe(true);
+      expect(store.strings.has(REDIS_KEYS.LOCK_DAILY_CRON)).toBe(false);
+    });
+
+    it('never reports success when Redis persistence pipeline fails', async () => {
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-redis-token-123';
+      const store = createMockRedisStore();
+
+      const failWriteFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = String(init?.body || '');
+        if (url.endsWith('/pipeline') && body.includes(REDIS_KEYS.STATUS_LATEST)) {
+          return new Response('Internal Error', { status: 500 });
+        }
+        return store.fetchImpl(input, init);
+      }) as typeof fetch;
+
+      const res = await runDailySeoMonitoring({ fetchImpl: failWriteFetch });
+      expect(res.ok).toBe(false);
+      expect(res.unavailable).toBe(true);
+      expect(res.status.storageStatus).toBe('unavailable');
+      expect(res.status.storageError).toBeTruthy();
+    });
+
+    it('persists idempotent daily records, retention TTLs, cursor rotation, and recovers state across cold starts', async () => {
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-redis-token-123';
+      const store = createMockRedisStore();
+
+      const run1 = await runDailySeoMonitoring({ fetchImpl: store.fetchImpl });
+      expect(run1.ok).toBe(true);
+      expect(run1.status.storageStatus).toBe('upstash-redis');
+      expect(run1.status.queueCursor).toBe(4);
+
+      // Re-running on same UTC day updates daily record idempotently without duplicating DAILY_INDEX
+      const run2 = await runDailySeoMonitoring({ fetchImpl: store.fetchImpl });
+      expect(run2.ok).toBe(true);
+      expect(run2.status.queueCursor).toBe(8);
+
+      const today = new Date().toISOString().slice(0, 10);
+      expect(store.zsets.get(REDIS_KEYS.DAILY_INDEX)?.size).toBe(1);
+      expect(store.recordedTtls.get(REDIS_KEYS.dailyKey(today))).toBe(REDIS_RETENTION_SECONDS.DAILY_SNAPSHOT);
+      expect(store.recordedTtls.get(REDIS_KEYS.execKey(today))).toBe(REDIS_RETENTION_SECONDS.EXECUTION_LOG);
+      expect(store.recordedTtls.get(REDIS_KEYS.techKey(today))).toBe(REDIS_RETENTION_SECONDS.TECHNICAL_AUDIT);
+      expect(store.recordedTtls.get(REDIS_KEYS.inspectKey(today))).toBe(REDIS_RETENTION_SECONDS.INSPECTION_HISTORY);
+
+      // Independent instance recovery via loadCronMonitoringStatus
+      const recovered = await loadCronMonitoringStatus({ fetchImpl: store.fetchImpl });
+      expect(recovered.redisConnectionStatus).toBe('connected');
+      expect(recovered.storageStatus).toBe('upstash-redis');
+      expect(recovered.queueCursor).toBe(8);
+      expect(recovered.recentHistory.length).toBe(1);
+      expect(recovered.recentHistory[0].date).toBe(today);
+
+      // Report and dashboard include persisted state without leaking Redis secrets
+      const dash = await buildGscDashboardPayload({ preset: '28d', fetchImpl: store.fetchImpl });
+      expect(dash.status).toBe(200);
+      if ('monitoringStatus' in dash.payload) {
+        expect(dash.payload.monitoringStatus.storageStatus).toBe('upstash-redis');
+        expect(JSON.stringify(dash.payload)).not.toContain('mock-redis-token-123');
+      }
+    });
+
+    it('accurately distinguishes first observation, unchanged, confirmed improvement, confirmed regression, and failed inspection', () => {
+      const firstObs = classifyIndexingObservation(undefined, {
+        ok: true,
+        url: 'https://toolbox-1llw.vercel.app/tools/image/qr-code-generator',
+        verdict: 'NEUTRAL',
+        coverageState: 'Discovered — currently not indexed',
+        inspectedAt: '2026-12-03T03:30:00Z',
+      });
+      expect(firstObs.changeType).toBe('first-observation');
+      expect(firstObs.stateChanged).toBe(false);
+
+      const prevNotIndexed = {
+        path: '/tools/image/qr-code-generator',
+        lastCoverageState: 'Discovered — currently not indexed',
+        lastVerdict: 'NEUTRAL',
+        lastCrawlTime: null,
+        googleCanonical: null,
+        firstObservedAt: '2026-12-03T03:30:00Z',
+        lastObservedAt: '2026-12-03T03:30:00Z',
+      };
+
+      const unchanged = classifyIndexingObservation(prevNotIndexed, {
+        ok: true,
+        url: 'https://toolbox-1llw.vercel.app/tools/image/qr-code-generator',
+        verdict: 'NEUTRAL',
+        coverageState: 'Discovered — currently not indexed',
+        inspectedAt: '2026-12-04T03:30:00Z',
+      });
+      expect(unchanged.changeType).toBe('unchanged');
+      expect(unchanged.stateChanged).toBe(false);
+
+      const improved = classifyIndexingObservation(prevNotIndexed, {
+        ok: true,
+        url: 'https://toolbox-1llw.vercel.app/tools/image/qr-code-generator',
+        verdict: 'PASS',
+        coverageState: 'Submitted and indexed',
+        inspectedAt: '2026-12-05T03:30:00Z',
+      });
+      expect(improved.changeType).toBe('confirmed-improvement');
+      expect(improved.stateChanged).toBe(true);
+
+      const prevIndexed = {
+        ...prevNotIndexed,
+        lastCoverageState: 'Submitted and indexed',
+        lastVerdict: 'PASS',
+      };
+
+      const failedApi = classifyIndexingObservation(prevIndexed, {
+        ok: false,
+        url: 'https://toolbox-1llw.vercel.app/tools/image/qr-code-generator',
+        verdict: 'ERROR',
+        coverageState: 'Unavailable',
+        inspectedAt: '2026-12-06T03:30:00Z',
+        error: 'GSC API timeout',
+      });
+      expect(failedApi.changeType).toBe('inspection-failed');
+      expect(failedApi.stateChanged).toBe(false);
+
+      const regressed = classifyIndexingObservation(prevIndexed, {
+        ok: true,
+        url: 'https://toolbox-1llw.vercel.app/tools/image/qr-code-generator',
+        verdict: 'NEUTRAL',
+        coverageState: 'Crawled — currently not indexed',
+        inspectedAt: '2026-12-07T03:30:00Z',
+      });
+      expect(regressed.changeType).toBe('confirmed-regression');
+      expect(regressed.stateChanged).toBe(true);
+    });
+
+    it('computes next expected 03:30 UTC cron run accurately', () => {
+      expect(getNextCronRunIso(new Date('2026-12-03T02:00:00Z'))).toBe('2026-12-03T03:30:00.000Z');
+      expect(getNextCronRunIso(new Date('2026-12-03T04:00:00Z'))).toBe('2026-12-04T03:30:00.000Z');
+    });
+
+    it('enforces redirect: error on Redis fetch and aborts persistence if lock ownership is lost', async () => {
+      process.env.UPSTASH_REDIS_REST_URL = 'https://mock-upstash.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-redis-token-123';
+
+      let capturedRedirect: RequestRedirect | undefined;
+      const redirectCheckFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        capturedRedirect = init?.redirect;
+        return new Response(JSON.stringify({ result: 'PONG' }), { status: 200 });
+      }) as typeof fetch;
+      const pingRes = await verifyRedisConnection({ fetchImpl: redirectCheckFetch });
+      expect(pingRes.ok).toBe(true);
+      expect(capturedRedirect).toBe('error');
+
+      const store = createMockRedisStore();
+      const hijackFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await store.fetchImpl(input, init);
+        const url = String(input);
+        const body = String(init?.body || '');
+        // After lock is acquired, simulate another worker taking over the lock before persistence
+        if (url.startsWith('https://mock-upstash.upstash.io') && !url.endsWith('/pipeline') && body.includes('"SET"') && body.includes(REDIS_KEYS.LOCK_DAILY_CRON)) {
+          store.strings.set(REDIS_KEYS.LOCK_DAILY_CRON, { value: 'newer-lock-holder-token' });
+        }
+        return res;
+      }) as typeof fetch;
+
+      const abortedRun = await runDailySeoMonitoring({ fetchImpl: hijackFetch });
+      expect(abortedRun.ok).toBe(false);
+      expect(abortedRun.unavailable).toBe(true);
+      expect(abortedRun.status.storageError).toContain('ownership lost');
+      expect(store.strings.has(REDIS_KEYS.STATUS_LATEST)).toBe(false);
     });
   });
 });

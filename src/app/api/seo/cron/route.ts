@@ -33,6 +33,8 @@ async function handleScheduledRun(request: Request) {
     );
   }
 
+  const httpStatus = result.unavailable || !result.ok ? 503 : 200;
+
   return NextResponse.json(
     {
       ok: result.ok,
@@ -41,16 +43,23 @@ async function handleScheduledRun(request: Request) {
       durationMs: result.status.lastDurationMs,
       gscConfigured: result.status.gscConnectionStatus !== 'unconfigured',
       gscConnectionStatus: result.status.gscConnectionStatus,
+      redisConnectionStatus: result.status.redisConnectionStatus,
+      storageStatus: result.status.storageStatus,
+      storageError: result.status.storageError,
       sitemapUrlCount: result.sitemapUrlCount,
       urlsInspected: result.status.urlsInspected,
       indexingChanges: result.status.indexingChanges,
+      confirmedImprovements: result.status.confirmedImprovements,
+      confirmedRegressions: result.status.confirmedRegressions,
+      firstObservations: result.status.firstObservations,
+      inspectionFailures: result.status.inspectionFailures,
+      queueCursor: result.status.queueCursor,
       issuesFound: result.status.technicalIssuesDetected ?? 0,
       recommendationsCount: result.status.recommendationsCount,
-      storageStatus: result.status.storageStatus,
       note: result.status.storageNote,
       sanitizedError: result.status.sanitizedError,
     },
-    { status: 200, headers: ADMIN_CACHE_HEADERS }
+    { status: httpStatus, headers: ADMIN_CACHE_HEADERS }
   );
 }
 

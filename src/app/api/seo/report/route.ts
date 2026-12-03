@@ -46,6 +46,31 @@ export async function GET(request: Request) {
       }
     }
 
+    for (const snap of payload.monitoringStatus.recentHistory) {
+      const m = snap.gscMetrics;
+      rows.push([
+        `persisted_daily_snapshot (${snap.status})`,
+        `inspected:${snap.urlsInspected};changes:${snap.indexingChanges};issues:${snap.technicalIssuesDetected}`,
+        m ? m.clicks : 0,
+        m ? m.impressions : 0,
+        m ? (m.ctr * 100).toFixed(2) : '0.00',
+        m && m.position !== null ? m.position.toFixed(2) : 'N/A',
+        snap.date,
+      ]);
+    }
+
+    for (const obs of payload.monitoringStatus.latestInspections) {
+      rows.push([
+        `persisted_url_inspection (${obs.changeType})`,
+        `${obs.path} [${obs.previousState ?? 'none'} -> ${obs.currentCoverageState}]`,
+        0,
+        0,
+        '0.00',
+        obs.currentVerdict,
+        obs.inspectedAt,
+      ]);
+    }
+
     const csv = buildCsvDocument(headers, rows);
     return new NextResponse(csv, {
       status: 200,
@@ -72,7 +97,10 @@ export async function GET(request: Request) {
     `- **Property**: ${payload.propertyUrl} (${payload.propertyType})`,
     `- **Generated**: ${payload.lastSyncedAt}`,
     `- **Cron Schedule**: ${payload.monitoringStatus.schedule} (${payload.monitoringStatus.scheduleDescription})`,
-    `- **Storage Status**: ${payload.monitoringStatus.storageStatus}`,
+    `- **Redis Connection Status**: ${payload.monitoringStatus.redisConnectionStatus}`,
+    `- **Persistent Storage Status**: ${payload.monitoringStatus.storageStatus}`,
+    `- **Last Successful Persisted Run**: ${payload.monitoringStatus.lastSuccessAt || 'Not yet recorded'}`,
+    payload.monitoringStatus.storageError ? `- **Storage Error**: ${payload.monitoringStatus.storageError}` : '',
     '',
     '## Organic Performance Comparison',
     cur
@@ -95,6 +123,22 @@ export async function GET(request: Request) {
     `## Historical Baselines (Dated Snapshots)`,
     `- **GSC Performance (${payload.historicalBaseline.periodLabel})**: **${payload.historicalBaseline.chartSummary.clicks}** clicks | **${payload.historicalBaseline.chartSummary.impressions}** impressions | **1.75%** CTR | Avg Position **${payload.historicalBaseline.chartSummary.averagePosition}**`,
     `- **Indexing Baseline (${payload.historicalIndexingBaseline.snapshotDate})**: **${payload.historicalIndexingBaseline.indexed} / ${payload.historicalIndexingBaseline.totalUrls}** indexed (**${payload.historicalIndexingBaseline.indexingRatePercent}%**), **${payload.historicalIndexingBaseline.discoveredNotIndexed}** discovered-not-indexed, **${payload.historicalIndexingBaseline.unknownToGoogle}** unknown to Google.`,
+    '',
+    '## Persisted Daily Monitoring History',
+    ...(payload.monitoringStatus.recentHistory.length > 0
+      ? payload.monitoringStatus.recentHistory.slice(0, 14).map(
+          (h) =>
+            `- **${h.date}** (${h.status}): ${h.gscMetrics ? `${h.gscMetrics.clicks} clicks, ${h.gscMetrics.impressions} impr` : 'GSC N/A'} | Inspected: ${h.urlsInspected} (Changes: ${h.indexingChanges}, First Obs: ${h.firstObservations}, Failed: ${h.inspectionFailures}) | Tech Issues: ${h.technicalIssuesDetected} | ${h.durationMs}ms`
+        )
+      : [`- No persisted daily monitoring snapshots available (${payload.monitoringStatus.storageError || payload.monitoringStatus.storageNote}).`]),
+    '',
+    '## Latest Persisted URL Indexing Observations',
+    ...(payload.monitoringStatus.latestInspections.length > 0
+      ? payload.monitoringStatus.latestInspections.map(
+          (obs) =>
+            `- **${obs.path}** (${obs.inspectedAt}): \`${obs.changeType}\` — Prev: ${obs.previousState ?? 'None'} -> Current: ${obs.currentCoverageState} (${obs.currentVerdict})`
+        )
+      : ['- No persisted URL inspection observations available yet.']),
     '',
     '## Data Limitations',
     '- Google Search Console reporting typically lags 2–3 days (conservative assumption).',

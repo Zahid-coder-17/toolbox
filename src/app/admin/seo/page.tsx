@@ -1056,15 +1056,19 @@ export default function SEODashboardPage() {
               )}
               <div className="text-xs space-y-1 text-slate-700">
                 <div>GSC Connection: <strong>{data.connectionStatus}</strong> ({data.propertyUrl})</div>
+                <div>Redis Connection Status: <strong>{data.monitoringStatus.redisConnectionStatus}</strong> | Persistent Storage: <strong>{data.monitoringStatus.storageStatus}</strong></div>
                 <div>Schedule Configured: <strong>{data.monitoringStatus.schedulingConfigured ? `Yes (${data.monitoringStatus.schedule})` : 'No'}</strong> — {data.monitoringStatus.scheduleDescription}</div>
-                <div>Last Attempted Execution: <strong>{data.monitoringStatus.lastAttemptedAt || 'Not yet run in this serverless instance'}</strong></div>
-                <div>Last Successful Execution: <strong>{data.monitoringStatus.lastSuccessAt || 'Not yet verified'}</strong></div>
+                <div>Last Attempted Execution: <strong>{data.monitoringStatus.lastAttemptedAt || 'Not yet recorded'}</strong></div>
+                <div>Last Successful Persisted Execution: <strong>{data.monitoringStatus.lastSuccessAt || 'Not yet observed'}</strong></div>
                 <div>Next Expected Execution: <strong>{data.monitoringStatus.nextExpectedRun}</strong></div>
-                <div>Execution Duration: <strong>{data.monitoringStatus.lastDurationMs !== null ? `${data.monitoringStatus.lastDurationMs} ms` : 'N/A'}</strong></div>
-                <div>URLs Inspected: <strong>{data.monitoringStatus.urlsInspected}</strong> | Indexing State Changes: <strong>{data.monitoringStatus.indexingChanges}</strong></div>
+                <div>Execution Duration: <strong>{data.monitoringStatus.lastDurationMs !== null ? `${data.monitoringStatus.lastDurationMs} ms` : 'N/A'}</strong> | Queue Cursor: <strong>{data.monitoringStatus.queueCursor}</strong></div>
+                <div>URLs Inspected: <strong>{data.monitoringStatus.urlsInspected}</strong> | Confirmed Indexing Changes: <strong>{data.monitoringStatus.indexingChanges}</strong> (Improved: {data.monitoringStatus.confirmedImprovements}, Regressed: {data.monitoringStatus.confirmedRegressions}, First Obs: {data.monitoringStatus.firstObservations}, Failed: {data.monitoringStatus.inspectionFailures})</div>
                 <div>Technical Issues Detected: <strong>{data.monitoringStatus.technicalIssuesDetected !== null ? data.monitoringStatus.technicalIssuesDetected : 'N/A'}</strong></div>
-                <div>Storage Status: <strong>{data.monitoringStatus.storageStatus}</strong> ({data.monitoringStatus.storageNote})</div>
+                <div>Storage Details: {data.monitoringStatus.storageNote}</div>
                 <div>Dec 3, 2026 Indexing Baseline (Historical): <strong>{data.historicalIndexingBaseline.indexed}/{data.historicalIndexingBaseline.totalUrls}</strong> indexed ({data.historicalIndexingBaseline.indexingRatePercent}%)</div>
+                {data.monitoringStatus.storageError && (
+                  <div className="text-red-700">Storage Error: {data.monitoringStatus.storageError}</div>
+                )}
                 {data.monitoringStatus.sanitizedError && (
                   <div className="text-amber-700">Sanitized Error: {data.monitoringStatus.sanitizedError}</div>
                 )}
@@ -1078,6 +1082,73 @@ export default function SEODashboardPage() {
                     <li key={s}>{s}</li>
                   ))}
                 </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          {data.monitoringStatus.recentHistory.length > 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <MiniTrendChart
+                title="Persisted Monitoring Clicks Trend"
+                subtitle="Daily persisted GSC 28d click snapshots"
+                points={[...data.monitoringStatus.recentHistory]
+                  .reverse()
+                  .map((h) => ({ label: h.date, value: h.gscMetrics?.clicks ?? 0 }))}
+                valueFormatter={(v) => `${v} clicks`}
+                barColor="bg-emerald-500"
+              />
+              <MiniTrendChart
+                title="Persisted Technical Issues Trend"
+                subtitle="Daily bounded audit issues detected"
+                points={[...data.monitoringStatus.recentHistory]
+                  .reverse()
+                  .map((h) => ({ label: h.date, value: h.technicalIssuesDetected }))}
+                valueFormatter={(v) => `${v} issues`}
+                barColor="bg-amber-500"
+              />
+            </div>
+          )}
+
+          <Card className="border-slate-200">
+            <CardContent className="p-6 space-y-3">
+              <div className="text-sm font-bold text-slate-900">Persisted Daily Monitoring History (Up to 30 Days)</div>
+              {data.monitoringStatus.recentHistory.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                  No persisted daily monitoring runs recorded yet. Unattended scheduling is only confirmed after an actual scheduled execution is persisted.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="py-2 pr-3">Date</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2 pr-3">Clicks / Impr</th>
+                        <th className="py-2 pr-3">Inspected</th>
+                        <th className="py-2 pr-3">Confirmed Changes</th>
+                        <th className="py-2 pr-3">Tech Issues</th>
+                        <th className="py-2">Duration</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.monitoringStatus.recentHistory.map((h) => (
+                        <tr key={h.date} className="border-b border-slate-100 text-slate-700">
+                          <td className="py-2 pr-3 font-medium">{h.date}</td>
+                          <td className="py-2 pr-3">{h.status}</td>
+                          <td className="py-2 pr-3">
+                            {h.gscMetrics ? `${h.gscMetrics.clicks} / ${h.gscMetrics.impressions}` : 'N/A'}
+                          </td>
+                          <td className="py-2 pr-3">{h.urlsInspected}</td>
+                          <td className="py-2 pr-3">
+                            {h.indexingChanges} (+{h.confirmedImprovements} / -{h.confirmedRegressions})
+                          </td>
+                          <td className="py-2 pr-3">{h.technicalIssuesDetected}</td>
+                          <td className="py-2">{h.durationMs} ms</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </CardContent>
           </Card>
