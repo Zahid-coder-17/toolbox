@@ -1,16 +1,12 @@
 import { NextResponse } from 'next/server';
 import { safeCompare } from '@/middleware';
 import { verifyAdminRequest, ADMIN_CACHE_HEADERS } from '@/lib/seo-monitoring/auth';
-import { runBoundedTechnicalAudit } from '@/lib/seo-monitoring/technical-monitor';
-import { getGscConfigStatus } from '@/lib/seo-monitoring/gsc-client';
-
-let lastCronRunIso: string | null = null;
-let isCronRunning = false;
+import { runDailySeoMonitoring } from '@/lib/seo-monitoring/cron-service';
 
 /**
  * Authenticated scheduled monitoring endpoint.
  * Accepts either Vercel Cron Bearer CRON_SECRET or HTTP Basic Auth.
- * Vercel Hobby plans support daily cron triggers; Pro supports higher frequency.
+ * Configured in vercel.json at "30 3 * * *" (daily ~9:00 AM IST).
  */
 async function handleScheduledRun(request: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();
@@ -29,33 +25,33 @@ async function handleScheduledRun(request: Request) {
     if (basicErr) return basicErr;
   }
 
-  if (isCronRunning) {
+  const result = await runDailySeoMonitoring();
+  if (result.conflict) {
     return NextResponse.json(
       { ok: false, error: 'A scheduled monitoring run is already in progress.' },
       { status: 409, headers: ADMIN_CACHE_HEADERS }
     );
   }
 
-  isCronRunning = true;
-  try {
-    const gscStatus = getGscConfigStatus();
-    const technical = await runBoundedTechnicalAudit({ maxPages: 8 });
-    lastCronRunIso = new Date().toISOString();
-
-    return NextResponse.json(
-      {
-        ok: true,
-        ranAt: lastCronRunIso,
-        gscConfigured: gscStatus.configured,
-        sitemapUrlCount: technical.sitemapUrlCount,
-        issuesFound: technical.issues.length,
-        note: 'Vercel serverless functions have an ephemeral filesystem; persist external snapshots via GSC/analytics or manual exports.',
-      },
-      { status: 200, headers: ADMIN_CACHE_HEADERS }
-    );
-  } finally {
-    isCronRunning = false;
-  }
+  return NextResponse.json(
+    {
+      ok: result.ok,
+      ranAt: result.status.lastAttemptedAt,
+      lastSuccessAt: result.status.lastSuccessAt,
+      durationMs: result.status.lastDurationMs,
+      gscConfigured: result.status.gscConnectionStatus !== 'unconfigured',
+      gscConnectionStatus: result.status.gscConnectionStatus,
+      sitemapUrlCount: result.sitemapUrlCount,
+      urlsInspected: result.status.urlsInspected,
+      indexingChanges: result.status.indexingChanges,
+      issuesFound: result.status.technicalIssuesDetected ?? 0,
+      recommendationsCount: result.status.recommendationsCount,
+      storageStatus: result.status.storageStatus,
+      note: result.status.storageNote,
+      sanitizedError: result.status.sanitizedError,
+    },
+    { status: 200, headers: ADMIN_CACHE_HEADERS }
+  );
 }
 
 export async function GET(request: Request) {

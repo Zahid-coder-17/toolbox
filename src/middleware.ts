@@ -29,6 +29,24 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const authHeader = request.headers.get('authorization');
+
+  // Permit valid Vercel Cron Bearer CRON_SECRET on /api/seo/cron without requiring simultaneous Basic Auth
+  if (pathname === '/api/seo/cron' && authHeader && authHeader.startsWith('Bearer ')) {
+    const cronSecret = process.env.CRON_SECRET?.trim();
+    const token = authHeader.slice(7).trim();
+    if (cronSecret && safeCompare(token, cronSecret)) {
+      return NextResponse.next();
+    }
+    return new NextResponse('Authentication Required', {
+      status: 401,
+      headers: {
+        'WWW-Authenticate': 'Basic realm="ToolBox Admin", charset="UTF-8"',
+        'Cache-Control': 'no-store, max-age=0',
+      },
+    });
+  }
+
   const expectedUser = process.env.ADMIN_USERNAME;
   const expectedPass = process.env.ADMIN_PASSWORD;
 
@@ -43,7 +61,6 @@ export function middleware(request: NextRequest) {
     });
   }
 
-  const authHeader = request.headers.get('authorization');
   if (!authHeader || !authHeader.startsWith('Basic ')) {
     return new NextResponse('Authentication Required', {
       status: 401,

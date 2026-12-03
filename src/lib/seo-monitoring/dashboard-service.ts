@@ -14,9 +14,11 @@ import {
   BACKLINK_PROSPECTS,
   COMPETITOR_SNAPSHOTS,
   HISTORICAL_GSC_BASELINE,
+  HISTORICAL_INDEXING_BASELINE_2026_12_03,
   PHASE2_INFERRED_MAPPINGS,
 } from '@/lib/seo-monitoring/baseline-and-inventories';
 import { generateSeoRecommendations } from '@/lib/seo-monitoring/recommendations';
+import { CronMonitoringStatus, getCronMonitoringStatus } from '@/lib/seo-monitoring/cron-status';
 
 export interface GscDashboardPayload {
   configured: boolean;
@@ -80,6 +82,8 @@ export interface GscDashboardPayload {
     devices: GscRow[];
   };
   historicalBaseline: typeof HISTORICAL_GSC_BASELINE;
+  historicalIndexingBaseline: typeof HISTORICAL_INDEXING_BASELINE_2026_12_03;
+  monitoringStatus: CronMonitoringStatus;
   inferredMappings: typeof PHASE2_INFERRED_MAPPINGS;
   competitors: typeof COMPETITOR_SNAPSHOTS;
   backlinkProspects: typeof BACKLINK_PROSPECTS;
@@ -161,6 +165,8 @@ export async function buildGscDashboardPayload(options: {
       devices: [],
     },
     historicalBaseline: HISTORICAL_GSC_BASELINE,
+    historicalIndexingBaseline: HISTORICAL_INDEXING_BASELINE_2026_12_03,
+    monitoringStatus: getCronMonitoringStatus(),
     inferredMappings: PHASE2_INFERRED_MAPPINGS,
     competitors: COMPETITOR_SNAPSHOTS,
     backlinkProspects: BACKLINK_PROSPECTS,

@@ -74,6 +74,42 @@ export const HISTORICAL_GSC_BASELINE = {
   ],
 } as const;
 
+export const HISTORICAL_INDEXING_BASELINE_2026_12_03 = {
+  snapshotDate: '2026-12-03',
+  isHistoricalSnapshot: true,
+  totalUrls: 43,
+  indexed: 29,
+  discoveredNotIndexed: 10,
+  unknownToGoogle: 4,
+  indexingRatePercent: 67.44,
+  note: 'Dated historical indexing baseline from December 3, 2026. Not a live metric.',
+} as const;
+
+export interface PrioritizedIndexingTarget {
+  path: string;
+  baselineState: 'Unknown to Google' | 'Discovered — currently not indexed';
+  priority: 1 | 2;
+}
+
+export const PRIORITIZED_INDEXING_URLS: PrioritizedIndexingTarget[] = [
+  // Priority 1: Unknown to Google (4)
+  { path: '/tools/image/qr-code-generator', baselineState: 'Unknown to Google', priority: 1 },
+  { path: '/tools/pdf/pdf-merger', baselineState: 'Unknown to Google', priority: 1 },
+  { path: '/tools/calculators/percentage-calculator', baselineState: 'Unknown to Google', priority: 1 },
+  { path: '/tools/calculators/emi-calculator', baselineState: 'Unknown to Google', priority: 1 },
+  // Priority 2: Discovered — currently not indexed (10)
+  { path: '/tools/text/json-formatter', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/tools/text/slug-generator', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/tools/image/favicon-generator', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/tools/image/color-picker', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/tools/pdf/pdf-splitter', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/tools/calculators/compound-interest-calculator', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/category/image', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/category/pdf', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/blog/how-to-count-characters-with-and-without-spaces', baselineState: 'Discovered — currently not indexed', priority: 2 },
+  { path: '/terms', baselineState: 'Discovered — currently not indexed', priority: 2 },
+];
+
 export const PHASE2_INFERRED_MAPPINGS: InferredKeywordMapping[] = [
   { query: 'resize image in pixels', inferredTargetPath: '/tools/image/image-resizer', historicalImpressions: 14, historicalPosition: 80.86, mappingConfidence: 'High' },
   { query: 'decrease pixel size', inferredTargetPath: '/tools/image/image-resizer', historicalImpressions: 3, historicalPosition: 22.33, mappingConfidence: 'High' },

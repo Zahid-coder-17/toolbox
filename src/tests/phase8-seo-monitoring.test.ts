@@ -18,6 +18,22 @@ import { buildGscDashboardPayload } from '@/lib/seo-monitoring/dashboard-service
 import { POST as inspectPost } from '@/app/api/seo/inspect/route';
 import { GET as technicalGet } from '@/app/api/seo/technical/route';
 import { GET as reportGet } from '@/app/api/seo/report/route';
+import fs from 'fs';
+import path from 'path';
+import { NextRequest } from 'next/server';
+import { middleware } from '@/middleware';
+import {
+  getNextCronRunIso,
+  setCronRunningFlag,
+} from '@/lib/seo-monitoring/cron-status';
+import {
+  runDailySeoMonitoring,
+  selectDailyInspectionBatch,
+} from '@/lib/seo-monitoring/cron-service';
+import {
+  HISTORICAL_INDEXING_BASELINE_2026_12_03,
+  PRIORITIZED_INDEXING_URLS,
+} from '@/lib/seo-monitoring/baseline-and-inventories';
 import { GET as cronGet } from '@/app/api/seo/cron/route';
 
 describe('PHASE 8: SEO MONITORING, INTELLIGENCE & SECURITY SUITE', () => {
@@ -207,6 +223,59 @@ describe('PHASE 8: SEO MONITORING, INTELLIGENCE & SECURITY SUITE', () => {
         })
       );
       expect(badCron.status).toBe(401);
+
+      // Middleware permits valid Bearer CRON_SECRET on /api/seo/cron without Basic Auth
+      const validReq = new NextRequest('http://localhost/api/seo/cron', {
+        headers: { Authorization: 'Bearer super-cron-secret' },
+      });
+      expect(middleware(validReq).status).toBe(200);
+
+      const invalidReq = new NextRequest('http://localhost/api/seo/cron', {
+        headers: { Authorization: 'Bearer wrong-secret' },
+      });
+      expect(middleware(invalidReq).status).toBe(401);
+    });
+  });
+
+  describe('Automated Daily Monitoring, Vercel Cron & Indexing Prioritization', () => {
+    it('configures valid daily Vercel Hobby cron schedule in vercel.json', () => {
+      const raw = fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8');
+      const parsed = JSON.parse(raw) as { crons?: { path: string; schedule: string }[] };
+      expect(parsed.crons).toEqual([{ path: '/api/seo/cron', schedule: '30 3 * * *' }]);
+    });
+
+    it('preserves Dec 3 2026 historical indexing baseline and rotates bounded batches over 14 prioritized URLs', () => {
+      expect(HISTORICAL_INDEXING_BASELINE_2026_12_03.totalUrls).toBe(43);
+      expect(HISTORICAL_INDEXING_BASELINE_2026_12_03.indexed).toBe(29);
+      expect(HISTORICAL_INDEXING_BASELINE_2026_12_03.discoveredNotIndexed).toBe(10);
+      expect(HISTORICAL_INDEXING_BASELINE_2026_12_03.unknownToGoogle).toBe(4);
+      expect(PRIORITIZED_INDEXING_URLS.length).toBe(14);
+
+      const day0 = selectDailyInspectionBatch(0, 4);
+      expect(day0.length).toBe(4);
+      expect(day0.every((u) => u.priority === 1)).toBe(true);
+
+      const day1 = selectDailyInspectionBatch(1, 4);
+      expect(day1.length).toBe(4);
+      expect(day1[0].path).toBe('/tools/text/json-formatter');
+    });
+
+    it('runs bounded daily monitoring, handles duplicate-run lock, and computes next 03:30 UTC run', async () => {
+      const nextRun = getNextCronRunIso(new Date('2026-12-03T02:00:00Z'));
+      expect(nextRun).toBe('2026-12-03T03:30:00.000Z');
+      const nextDayRun = getNextCronRunIso(new Date('2026-12-03T04:00:00Z'));
+      expect(nextDayRun).toBe('2026-12-04T03:30:00.000Z');
+
+      setCronRunningFlag(true);
+      const conflictRes = await runDailySeoMonitoring();
+      expect(conflictRes.conflict).toBe(true);
+      setCronRunningFlag(false);
+
+      const mockHtmlFetch = async () => new Response('<html><head><title>T</title><meta name="description" content="D"><link rel="canonical" href="https://toolbox-1llw.vercel.app"></head><body><h1>H</h1></body></html>', { status: 200 });
+      const okRes = await runDailySeoMonitoring({ fetchImpl: mockHtmlFetch as typeof fetch });
+      expect(okRes.ok).toBe(true);
+      expect(okRes.status.storageStatus).toBe('ephemeral-in-memory');
+      expect(okRes.status.gscConnectionStatus).toBe('unconfigured');
     });
   });
 });

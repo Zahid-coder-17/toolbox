@@ -59,25 +59,48 @@ export async function GET(request: Request) {
 
   // Markdown report
   const cur = payload.liveMetrics.current;
+  const prev = payload.liveMetrics.previous;
+  const topPages = [...payload.liveMetrics.pages]
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, 10);
+  const topRecs = payload.recommendations.slice(0, 10);
+
   const mdLines = [
     `# ToolBox SEO Monitoring Report (${payload.dateWindow.startDate} to ${payload.dateWindow.endDate})`,
     '',
     `- **Connection Status**: ${payload.connectionStatus}`,
     `- **Property**: ${payload.propertyUrl} (${payload.propertyType})`,
     `- **Generated**: ${payload.lastSyncedAt}`,
+    `- **Cron Schedule**: ${payload.monitoringStatus.schedule} (${payload.monitoringStatus.scheduleDescription})`,
+    `- **Storage Status**: ${payload.monitoringStatus.storageStatus}`,
     '',
-    '## Live Search Performance',
+    '## Organic Performance Comparison',
     cur
-      ? `- Clicks: **${cur.clicks}** | Impressions: **${cur.impressions}** | CTR: **${(cur.ctr * 100).toFixed(2)}%** | Weighted Avg Position: **${cur.position !== null ? cur.position.toFixed(2) : 'N/A'}**`
+      ? `- **Current (${payload.dateWindow.startDate} to ${payload.dateWindow.endDate})**: Clicks: **${cur.clicks}** | Impressions: **${cur.impressions}** | CTR: **${(cur.ctr * 100).toFixed(2)}%** | Weighted Avg Position: **${cur.position !== null ? cur.position.toFixed(2) : 'N/A'}**`
       : `- Live GSC API not available (${payload.errorMessage || 'Credentials not configured'}).`,
+    prev
+      ? `- **Previous Equal Period (${payload.dateWindow.prevStartDate} to ${payload.dateWindow.prevEndDate})**: Clicks: **${prev.clicks}** | Impressions: **${prev.impressions}** | CTR: **${(prev.ctr * 100).toFixed(2)}%** | Weighted Avg Position: **${prev.position !== null ? prev.position.toFixed(2) : 'N/A'}**`
+      : '',
     '',
-    `## Historical Baseline (${payload.historicalBaseline.periodLabel})`,
-    `- Chart Summary: **${payload.historicalBaseline.chartSummary.clicks}** clicks | **${payload.historicalBaseline.chartSummary.impressions}** impressions | **1.75%** CTR | Avg Position **${payload.historicalBaseline.chartSummary.averagePosition}**`,
+    '## Top-Performing Pages (Live)',
+    ...(topPages.length > 0
+      ? topPages.map((p) => `- ${p.keys[0]}: ${p.clicks} clicks, ${p.impressions} impr, pos ${p.position.toFixed(1)}`)
+      : ['- No live page rows available for this period.']),
+    '',
+    '## Prioritized Recommendations',
+    ...(topRecs.length > 0
+      ? topRecs.map((r) => `- [${r.priority}] ${r.title}: ${r.supportingMetrics} — ${r.suggestedAction}`)
+      : ['- No automated recommendations generated for this period.']),
+    '',
+    `## Historical Baselines (Dated Snapshots)`,
+    `- **GSC Performance (${payload.historicalBaseline.periodLabel})**: **${payload.historicalBaseline.chartSummary.clicks}** clicks | **${payload.historicalBaseline.chartSummary.impressions}** impressions | **1.75%** CTR | Avg Position **${payload.historicalBaseline.chartSummary.averagePosition}**`,
+    `- **Indexing Baseline (${payload.historicalIndexingBaseline.snapshotDate})**: **${payload.historicalIndexingBaseline.indexed} / ${payload.historicalIndexingBaseline.totalUrls}** indexed (**${payload.historicalIndexingBaseline.indexingRatePercent}%**), **${payload.historicalIndexingBaseline.discoveredNotIndexed}** discovered-not-indexed, **${payload.historicalIndexingBaseline.unknownToGoogle}** unknown to Google.`,
     '',
     '## Data Limitations',
-    '- Google Search Console reporting typically lags 2–3 days for complete daily data.',
+    '- Google Search Console reporting typically lags 2–3 days (conservative assumption).',
     '- Page, Query, Country, and Device aggregations are preserved separately.',
-  ];
+    '- Email delivery and automated competitor scraping are not active.',
+  ].filter((l) => l !== undefined);
 
   return new NextResponse(mdLines.join('\n'), {
     status: 200,

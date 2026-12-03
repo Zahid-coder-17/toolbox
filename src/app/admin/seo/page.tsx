@@ -151,6 +151,8 @@ export default function SEODashboardPage() {
   const [inspectResults, setInspectResults] = useState<UrlInspectionResult[]>([]);
   const [inspectLoading, setInspectLoading] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
+  const [cronRunning, setCronRunning] = useState(false);
+  const [cronMessage, setCronMessage] = useState<string | null>(null);
 
   // Filters
   const [kwSearch, setKwSearch] = useState('');
@@ -232,6 +234,25 @@ export default function SEODashboardPage() {
       setInspectError(err instanceof Error ? err.message : 'Inspection request failed');
     } finally {
       setInspectLoading(false);
+    }
+  };
+
+  const handleRunCronNow = async () => {
+    setCronRunning(true);
+    setCronMessage(null);
+    try {
+      const res = await fetch('/api/seo/cron', { method: 'POST', cache: 'no-store' });
+      const json = (await res.json()) as { ok?: boolean; error?: string; ranAt?: string; urlsInspected?: number; issuesFound?: number };
+      if (!res.ok || json.error) {
+        setCronMessage(json.error || `HTTP ${res.status}`);
+      } else {
+        setCronMessage(`Daily check completed at ${json.ranAt}: ${json.urlsInspected ?? 0} URLs inspected, ${json.issuesFound ?? 0} technical issues.`);
+        await loadGsc();
+      }
+    } catch (err) {
+      setCronMessage(err instanceof Error ? err.message : 'Cron execution failed');
+    } finally {
+      setCronRunning(false);
     }
   };
 
@@ -1020,13 +1041,33 @@ export default function SEODashboardPage() {
 
           <Card className="border-slate-200">
             <CardContent className="p-6 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                GSC Connection Status &amp; Configuration
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  Automated Monitoring &amp; GSC Connection Status
+                </div>
+                <Button variant="outline" size="sm" onClick={handleRunCronNow} disabled={cronRunning} className="text-xs">
+                  <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${cronRunning ? 'animate-spin' : ''}`} />
+                  {cronRunning ? 'Running Check...' : 'Run Daily Check Now'}
+                </Button>
               </div>
+              {cronMessage && (
+                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">{cronMessage}</div>
+              )}
               <div className="text-xs space-y-1 text-slate-700">
-                <div>Status: <strong>{data.connectionStatus}</strong></div>
-                <div>Property: <strong>{data.propertyUrl}</strong> ({data.propertyType})</div>
+                <div>GSC Connection: <strong>{data.connectionStatus}</strong> ({data.propertyUrl})</div>
+                <div>Schedule Configured: <strong>{data.monitoringStatus.schedulingConfigured ? `Yes (${data.monitoringStatus.schedule})` : 'No'}</strong> — {data.monitoringStatus.scheduleDescription}</div>
+                <div>Last Attempted Execution: <strong>{data.monitoringStatus.lastAttemptedAt || 'Not yet run in this serverless instance'}</strong></div>
+                <div>Last Successful Execution: <strong>{data.monitoringStatus.lastSuccessAt || 'Not yet verified'}</strong></div>
+                <div>Next Expected Execution: <strong>{data.monitoringStatus.nextExpectedRun}</strong></div>
+                <div>Execution Duration: <strong>{data.monitoringStatus.lastDurationMs !== null ? `${data.monitoringStatus.lastDurationMs} ms` : 'N/A'}</strong></div>
+                <div>URLs Inspected: <strong>{data.monitoringStatus.urlsInspected}</strong> | Indexing State Changes: <strong>{data.monitoringStatus.indexingChanges}</strong></div>
+                <div>Technical Issues Detected: <strong>{data.monitoringStatus.technicalIssuesDetected !== null ? data.monitoringStatus.technicalIssuesDetected : 'N/A'}</strong></div>
+                <div>Storage Status: <strong>{data.monitoringStatus.storageStatus}</strong> ({data.monitoringStatus.storageNote})</div>
+                <div>Dec 3, 2026 Indexing Baseline (Historical): <strong>{data.historicalIndexingBaseline.indexed}/{data.historicalIndexingBaseline.totalUrls}</strong> indexed ({data.historicalIndexingBaseline.indexingRatePercent}%)</div>
+                {data.monitoringStatus.sanitizedError && (
+                  <div className="text-amber-700">Sanitized Error: {data.monitoringStatus.sanitizedError}</div>
+                )}
                 {data.missingCredentials.length > 0 && (
                   <div className="text-amber-700">Missing Env Vars: {data.missingCredentials.join(', ')}</div>
                 )}
