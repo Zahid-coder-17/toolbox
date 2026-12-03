@@ -382,4 +382,26 @@ describe('PRODUCTION SEO & STRUCTURED DATA SUITE', () => {
       });
     });
   });
+
+  describe('Phase 6 Technical SEO, Metadata & Sitemap Stability', () => {
+    it('ensures all 24 tools have unique concise metaTitles (<= 60 chars) and valid descriptions', () => {
+      expect(TOOLS.length).toBe(24);
+      const titles = TOOLS.map((t) => t.metaTitle);
+      expect(new Set(titles).size).toBe(24);
+      TOOLS.forEach((tool) => {
+        expect(tool.metaTitle.length).toBeLessThanOrEqual(60);
+        expect(tool.metaDescription.length).toBeGreaterThanOrEqual(80);
+      });
+    });
+
+    it('produces deterministic sitemap lastModified timestamps across repeated invocations', () => {
+      const first = sitemap();
+      const second = sitemap();
+      expect(first.length).toBe(43);
+      expect(second.length).toBe(43);
+      first.forEach((entry, idx) => {
+        expect(String(entry.lastModified)).toBe(String(second[idx].lastModified));
+      });
+    });
+  });
 });

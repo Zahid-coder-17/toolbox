@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { PDFDocument } from 'pdf-lib';
+import type { PDFDocument as PDFDocumentType } from 'pdf-lib';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
@@ -38,7 +38,8 @@ const MAX_PAGE_PIXELS = 16_000_000; // 16 MP safety cap per rendered page
 export async function optimizePdfStructure(
   buffer: ArrayBuffer | Uint8Array
 ): Promise<PdfStructureResult> {
-  let pdfDoc: PDFDocument;
+  const { PDFDocument } = await import('pdf-lib');
+  let pdfDoc: PDFDocumentType;
   try {
     pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: false });
   } catch (err) {
@@ -152,6 +153,7 @@ export function PdfCompressor() {
         const targetScale = profile === 'balanced' ? 1.5 : 1.0;
         const jpegQuality = profile === 'balanced' ? 0.75 : 0.55;
 
+        const { PDFDocument } = await import('pdf-lib');
         const outPdf = await PDFDocument.create();
 
         for (let i = 1; i <= numPages; i++) {

@@ -15,7 +15,6 @@ import {
   generateWebApplicationSchema,
   generateHowToSchema,
   generateFAQSchema,
-  generateBreadcrumbSchema,
 } from '@/lib/seo';
 import {
   HelpCircle,
@@ -42,11 +41,6 @@ export function ToolLayout({
   const webAppSchema = generateWebApplicationSchema(tool);
   const howToSchema = generateHowToSchema(tool);
   const faqSchema = generateFAQSchema(tool.faqs);
-  const breadcrumbSchema = generateBreadcrumbSchema([
-    { name: 'Home', url: '/' },
-    { name: category.name, url: category.href },
-    { name: tool.name, url: tool.href },
-  ]);
 
   return (
     <>
@@ -55,11 +49,7 @@ export function ToolLayout({
         toolName={tool.name}
         category={tool.category}
       />
-      {/* Structured data schemas */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
+      {/* Structured data schemas (BreadcrumbList is emitted by <Breadcrumbs />) */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}

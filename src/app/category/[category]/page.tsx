@@ -8,7 +8,6 @@ import { ToolCard, ICON_MAP } from '@/components/ui/tool-card';
 import { AdSlot } from '@/components/ads/AdSense';
 import {
   getCanonicalUrl,
-  generateBreadcrumbSchema,
   generateCollectionPageSchema,
   generateFAQSchema,
 } from '@/lib/seo';
@@ -249,11 +248,6 @@ export default async function CategoryPage({
   const IconComponent = ICON_MAP[category.iconName] || FileText;
   const editorial = CATEGORY_EDITORIAL[category.id];
 
-  const breadcrumbSchema = generateBreadcrumbSchema([
-    { name: 'Home', url: '/' },
-    { name: category.name, url: category.href },
-  ]);
-
   const collectionSchema = generateCollectionPageSchema(category, tools);
   const categoryFaqSchema = generateFAQSchema(editorial.faqs);
 
@@ -263,10 +257,6 @@ export default async function CategoryPage({
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }}

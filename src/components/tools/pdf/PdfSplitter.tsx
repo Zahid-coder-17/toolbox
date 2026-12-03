@@ -1,8 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { PDFDocument } from 'pdf-lib';
-import JSZip from 'jszip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -29,6 +27,7 @@ export function PdfSplitter() {
     setResultBlob(null);
 
     try {
+      const { PDFDocument } = await import('pdf-lib');
       const buffer = await file.arrayBuffer();
       const doc = await PDFDocument.load(buffer, { ignoreEncryption: true });
       const count = doc.getPageCount();
@@ -79,6 +78,7 @@ export function PdfSplitter() {
     setResultBlob(null);
 
     try {
+      const { PDFDocument } = await import('pdf-lib');
       const buffer = await sourceFile.arrayBuffer();
       const srcDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
 
@@ -108,6 +108,7 @@ export function PdfSplitter() {
         setResultIsZip(false);
       } else {
         // Split each page into individual PDF files inside ZIP
+        const JSZip = (await import('jszip')).default;
         const zip = new JSZip();
         const baseName = sourceFile.name.replace(/\.pdf$/i, '');
 

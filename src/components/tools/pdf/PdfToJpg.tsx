@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import JSZip from 'jszip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
@@ -123,6 +122,7 @@ export function PdfToJpg() {
 
   const handleDownloadAllZip = async () => {
     if (pages.length === 0 || !sourceFile) return;
+    const JSZip = (await import('jszip')).default;
     const zip = new JSZip();
     const baseName = sourceFile.name.replace(/\.pdf$/i, '');
 

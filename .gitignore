@@ -53,3 +53,7 @@ __pycache__/
 keyword_analysis.csv
 keyword_page_mapping.csv
 keyword_opportunities.csv
+technical_crawl_audit.csv
+metadata_audit.csv
+performance_comparison.csv
+internal_link_audit.csv

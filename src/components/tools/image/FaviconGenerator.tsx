@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import JSZip from 'jszip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
@@ -122,6 +121,7 @@ export function FaviconGenerator() {
 
   const handleDownloadZip = async () => {
     if (favicons.length === 0) return;
+    const JSZip = (await import('jszip')).default;
     const zip = new JSZip();
 
     for (const fav of favicons) {

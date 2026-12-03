@@ -302,7 +302,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes, by pasting your text again or selecting your preferred previous case format. We recommend saving original copies before making permanent bulk transformations.',
       },
     ],
-    metaTitle: 'Free Case Converter — UPPERCASE, Title Case, camelCase & More',
+    metaTitle: 'Free Case Converter — UPPERCASE, Title & camelCase',
     metaDescription:
       'Convert text between uppercase, lowercase, sentence case, title case, camelCase, snake_case, and kebab-case instantly online.',
   },
@@ -694,7 +694,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes. The compressor is optimized for mobile touchscreens and modern mobile browser hardware acceleration.',
       },
     ],
-    metaTitle: 'Free Online Image Compressor — Reduce JPG, PNG & WebP File Size',
+    metaTitle: 'Free Image Compressor — Reduce JPG, PNG & WebP Size',
     metaDescription:
       'Compress images online without quality loss. Reduce JPG, PNG, and WebP file sizes in your browser with real-time preview and 100% privacy.',
   },
@@ -842,7 +842,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'No. Canvas pixel rendering into PNG format is mathematically lossless, preserving every color coordinate of the source photo.',
       },
     ],
-    metaTitle: 'Free JPG to PNG Converter — Convert JPEG to Lossless PNG Online',
+    metaTitle: 'Free JPG to PNG Converter — Convert JPEG to PNG Online',
     metaDescription:
       'Convert JPG and JPEG files to high quality PNG images instantly. 100% free and processed locally in your browser for total privacy.',
   },
@@ -1084,7 +1084,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'You can create both light and dark variations and use CSS media queries (prefers-color-scheme) as shown in our integration snippet.',
       },
     ],
-    metaTitle: 'Free Favicon Generator — Create Multi-Size Favicon Packages Online',
+    metaTitle: 'Free Favicon Generator — Multi-Size Favicon Packages',
     metaDescription:
       'Generate complete favicon bundles for all modern browsers, Apple devices, and Android. Includes ready-to-paste HTML code and ZIP export.',
   },
@@ -1145,7 +1145,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'No. The tool is free with no registration or limits.',
       },
     ],
-    metaTitle: 'Free Color Picker & Converter — HEX, RGB, HSL & WCAG Contrast',
+    metaTitle: 'Free Color Picker — HEX, RGB, HSL & WCAG Contrast',
     metaDescription:
       'Pick colors, convert between HEX, RGB, HSL, and CMYK, explore color harmonies, and check WCAG accessibility contrast ratios online.',
   },
@@ -1295,7 +1295,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes, 100% free with no account registrations or subscription fees.',
       },
     ],
-    metaTitle: 'Free PDF Merger — Combine Multiple PDF Files Online Privately',
+    metaTitle: 'Free PDF Merger — Combine PDF Files Online Privately',
     metaDescription:
       'Merge multiple PDF documents into a single file online. Reorder documents, preview page counts, and download instantly without cloud uploads.',
   },
@@ -1415,7 +1415,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'No. The tool is completely free with unlimited conversions.',
       },
     ],
-    metaTitle: 'Free PDF to JPG Converter — Convert PDF Pages to Images Online',
+    metaTitle: 'Free PDF to JPG Converter — PDF Pages to Images Online',
     metaDescription:
       'Convert PDF document pages into high-resolution JPG images online. Choose custom DPI, preview pages, and download as single images or ZIP.',
   },
@@ -1478,7 +1478,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes, 100% free with unlimited calculations.',
       },
     ],
-    metaTitle: 'Free Age Calculator — Exact Age in Years, Months, Days & Hours',
+    metaTitle: 'Free Age Calculator — Exact Years, Months & Days',
     metaDescription:
       'Calculate exact age in years, months, days, hours, and minutes. Includes next birthday countdown, day of week born, and milestones.',
   },
@@ -1540,7 +1540,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes. One-click copy buttons let you transfer percentages and formulas directly to your spreadsheet or notes.',
       },
     ],
-    metaTitle: 'Free Percentage Calculator — 4 Quick Percentage Solvers Online',
+    metaTitle: 'Free Percentage Calculator — 4 Quick Math Solvers',
     metaDescription:
       'Calculate percentage of a number, percentage increase/decrease, ratios, and sales discounts with instant formulas and explanations.',
   },
@@ -1602,7 +1602,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes. No loan amounts, interest rates, or financial data are ever sent to external lenders or marketing servers.',
       },
     ],
-    metaTitle: 'Free EMI Calculator — Calculate Loan EMI & Amortization Schedule',
+    metaTitle: 'Free EMI Calculator — Loan EMI & Amortization Schedule',
     metaDescription:
       'Calculate monthly EMI, total interest payable, and repayment schedule for home, car, or personal loans. Includes interactive amortization table and CSV export.',
   },
@@ -1663,7 +1663,7 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes. It runs entirely in your browser with zero data logging, no sign-ups, and unlimited calculations.',
       },
     ],
-    metaTitle: 'Free Compound Interest Calculator — Forecast Savings & Investments',
+    metaTitle: 'Free Compound Interest Calculator — Savings Growth',
     metaDescription:
       'Calculate compound interest and future investment growth with regular deposits, compounding frequency options, and year-by-year schedules.',
   },

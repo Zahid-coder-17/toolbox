@@ -3,9 +3,11 @@ import { TOOLS, CATEGORIES } from '@/config/tools';
 import { ARTICLES } from '@/config/articles';
 import { getSiteUrl } from '@/lib/seo';
 
+const SITE_LASTMOD = new Date('2026-12-03T03:00:00Z');
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = getSiteUrl();
-  const lastModified = new Date();
+  const lastModified = SITE_LASTMOD;
 
   // Root
   const routes: MetadataRoute.Sitemap = [

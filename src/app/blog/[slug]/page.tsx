@@ -3,10 +3,10 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ARTICLES, getArticleBySlug } from '@/config/articles';
-import { getToolById, CATEGORIES } from '@/config/tools';
+import { getToolById } from '@/config/tools';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
-import { getCanonicalUrl, generateArticleSchema, generateBreadcrumbSchema } from '@/lib/seo';
-import { Clock, Calendar, User, ArrowLeft, ArrowRight, Wrench, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import { getCanonicalUrl, generateArticleSchema } from '@/lib/seo';
+import { Clock, Calendar, User, ArrowLeft, ArrowRight, Wrench, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -89,18 +89,9 @@ export default async function ArticlePage({
     .filter(Boolean);
 
   const articleSchema = generateArticleSchema(article);
-  const breadcrumbSchema = generateBreadcrumbSchema([
-    { name: 'Home', url: '/' },
-    { name: 'Guides & Tutorials', url: '/blog' },
-    { name: article.title, url: `/blog/${article.slug}` },
-  ]);
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }}

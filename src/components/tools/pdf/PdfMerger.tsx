@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { PDFDocument } from 'pdf-lib';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
@@ -31,6 +30,7 @@ export function PdfMerger() {
       }
 
       try {
+        const { PDFDocument } = await import('pdf-lib');
         const buffer = await file.arrayBuffer();
         const doc = await PDFDocument.load(buffer, { ignoreEncryption: true });
         newItems.push({
@@ -72,6 +72,7 @@ export function PdfMerger() {
     setError(null);
 
     try {
+      const { PDFDocument } = await import('pdf-lib');
       const mergedPdf = await PDFDocument.create();
 
       for (const item of items) {
