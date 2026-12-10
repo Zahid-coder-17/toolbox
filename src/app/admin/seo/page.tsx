@@ -28,6 +28,7 @@ import type { GscDashboardPayload } from '@/lib/seo-monitoring/dashboard-service
 import type { TechnicalAuditSummary } from '@/lib/seo-monitoring/technical-monitor';
 import type { DateRangePreset, UrlInspectionResult } from '@/lib/seo-monitoring/gsc-client';
 import type { BacklinkProspectItem, BacklinkStatus } from '@/lib/seo-monitoring/baseline-and-inventories';
+import type { DistributionFilter } from '@/lib/seo-monitoring/query-intelligence';
 
 type DashboardTab =
   | 'overview'
@@ -84,7 +85,8 @@ function MiniTrendChart({
   valueFormatter: (v: number) => string;
   barColor: string;
 }) {
-  const max = Math.max(1, ...points.map((p) => p.value));
+  const actualMax = points.length > 0 ? Math.max(...points.map((p) => p.value)) : 0;
+  const visualScaleMax = Math.max(1, actualMax);
   return (
     <Card className="border-slate-200">
       <CardContent className="p-5 space-y-3">
@@ -94,7 +96,7 @@ function MiniTrendChart({
         </div>
         {points.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-            No live daily data points available for this period.
+            No data points available for this period.
           </div>
         ) : (
           <div className="space-y-2">
@@ -104,24 +106,26 @@ function MiniTrendChart({
               aria-label={`${title} chart across ${points.length} days`}
             >
               {points.map((pt) => {
-                const heightPct = Math.max(4, Math.round((pt.value / max) * 100));
+                const heightPct = pt.value <= 0 ? 0 : Math.max(4, Math.round((pt.value / visualScaleMax) * 100));
                 return (
                   <div
                     key={pt.label}
                     className="flex-1 flex flex-col items-center justify-end h-full group"
                     title={`${pt.label}: ${valueFormatter(pt.value)}`}
                   >
-                    <div
-                      className={`w-full rounded-t ${barColor} transition-all`}
-                      style={{ height: `${heightPct}%` }}
-                    />
+                    {heightPct > 0 && (
+                      <div
+                        className={`w-full rounded-t ${barColor} transition-all`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    )}
                   </div>
                 );
               })}
             </div>
             <div className="flex justify-between text-[11px] text-slate-500">
               <span>{points[0]?.label}</span>
-              <span>Max: {valueFormatter(max)}</span>
+              <span>Max: {valueFormatter(actualMax)}</span>
               <span>{points[points.length - 1]?.label}</span>
             </div>
           </div>
@@ -158,6 +162,10 @@ export default function SEODashboardPage() {
   const [kwSearch, setKwSearch] = useState('');
   const [kwBucket, setKwBucket] = useState('all');
   const [kwSort, setKwSort] = useState<'impressions' | 'clicks' | 'position'>('impressions');
+  const [distFilter, setDistFilter] = useState<DistributionFilter>('all');
+  const [watchlistInput, setWatchlistInput] = useState('');
+  const [watchlistBusy, setWatchlistBusy] = useState(false);
+  const [watchlistMsg, setWatchlistMsg] = useState<string | null>(null);
   const [pageTypeFilter, setPageTypeFilter] = useState('all');
 
   // Local Backlink Tracker state (persisted via JSON export/import)
@@ -269,6 +277,52 @@ export default function SEODashboardPage() {
       setCronMessage('Monitoring check failed due to a network or request error.');
     } finally {
       setCronRunning(false);
+    }
+  };
+
+  const handleAddWatchlist = async () => {
+    if (!watchlistInput.trim()) return;
+    setWatchlistBusy(true);
+    setWatchlistMsg(null);
+    try {
+      const res = await fetch('/api/seo/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: watchlistInput.trim() }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        setWatchlistMsg(json.error || `HTTP ${res.status}`);
+      } else {
+        setWatchlistInput('');
+        setWatchlistMsg('Added query to persisted watchlist.');
+        await loadGsc();
+      }
+    } catch {
+      setWatchlistMsg('Failed to update watchlist.');
+    } finally {
+      setWatchlistBusy(false);
+    }
+  };
+
+  const handleRemoveWatchlist = async (query: string) => {
+    setWatchlistBusy(true);
+    setWatchlistMsg(null);
+    try {
+      const res = await fetch(`/api/seo/watchlist?query=${encodeURIComponent(query)}`, {
+        method: 'DELETE',
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        setWatchlistMsg(json.error || `HTTP ${res.status}`);
+      } else {
+        setWatchlistMsg('Removed query from watchlist.');
+        await loadGsc();
+      }
+    } catch {
+      setWatchlistMsg('Failed to remove query from watchlist.');
+    } finally {
+      setWatchlistBusy(false);
     }
   };
 
@@ -404,6 +458,16 @@ export default function SEODashboardPage() {
         </div>
       )}
 
+      {data?.liveMetrics.dataCompleteness?.anyPotentiallyTruncated && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>
+            Potentially truncated GSC data: one or more dimensions reached the {data.liveMetrics.dataCompleteness.rowLimit}-row API limit (
+            queries={String(data.liveMetrics.dataCompleteness.queriesPotentiallyTruncated)}, pages={String(data.liveMetrics.dataCompleteness.pagesPotentiallyTruncated)}, queryPages={String(data.liveMetrics.dataCompleteness.queryPagesPotentiallyTruncated)}).
+          </span>
+        </div>
+      )}
+
       {/* 12-Section Navigation */}
       <nav aria-label="SEO Dashboard Sections" className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
         {TABS.map((t) => (
@@ -425,6 +489,15 @@ export default function SEODashboardPage() {
       {/* 1. OVERVIEW */}
       {activeTab === 'overview' && data && (
         <div className="space-y-6">
+          <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
+            <span>
+              <strong>Current Window:</strong> {data.dateWindow.startDate} to {data.dateWindow.endDate} ({data.dateWindow.days} complete days, {data.dateWindow.reportingDelayDays}-day lag assumption)
+            </span>
+            <span>
+              <strong>Previous Equal Period:</strong> {data.dateWindow.prevStartDate} to {data.dateWindow.prevEndDate}
+            </span>
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="border-slate-200">
               <CardContent className="p-5 space-y-1">
@@ -433,7 +506,13 @@ export default function SEODashboardPage() {
                   {liveCur ? liveCur.clicks.toLocaleString() : 'Unavailable'}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  {livePrev ? `Prev period: ${livePrev.clicks.toLocaleString()}` : 'Connect GSC credentials for live data'}
+                  {livePrev
+                    ? livePrev.clicks === 0
+                      ? liveCur && liveCur.clicks > 0
+                        ? 'Prev: 0 (New activity)'
+                        : 'Prev: 0 (N/A)'
+                      : `Prev period: ${livePrev.clicks.toLocaleString()}`
+                    : 'Connect GSC credentials for live data'}
                 </div>
               </CardContent>
             </Card>
@@ -444,7 +523,13 @@ export default function SEODashboardPage() {
                   {liveCur ? liveCur.impressions.toLocaleString() : 'Unavailable'}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  {livePrev ? `Prev period: ${livePrev.impressions.toLocaleString()}` : 'Never fabricated when offline'}
+                  {livePrev
+                    ? livePrev.impressions === 0
+                      ? liveCur && liveCur.impressions > 0
+                        ? 'Prev: 0 (New activity)'
+                        : 'Prev: 0 (N/A)'
+                      : `Prev period: ${livePrev.impressions.toLocaleString()}`
+                    : 'Never fabricated when offline'}
                 </div>
               </CardContent>
             </Card>
@@ -467,6 +552,64 @@ export default function SEODashboardPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Priority Tool Performance */}
+          <Card className="border-slate-200">
+            <CardContent className="p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900">Priority Tool Performance (GSC Page Dimension)</h2>
+                <span className="text-[11px] text-slate-500">Anchored to src/config/tools.ts routes</span>
+              </div>
+              {data.priorityToolsPerformance.length === 0 ? (
+                <p className="text-xs text-slate-500">Connect live GSC credentials to inspect priority tool performance.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-xs text-left divide-y divide-slate-200">
+                    <thead className="bg-slate-50 text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-3 py-2">Tool</th>
+                        <th className="px-3 py-2">Clicks</th>
+                        <th className="px-3 py-2">Impr (Prev)</th>
+                        <th className="px-3 py-2">CTR</th>
+                        <th className="px-3 py-2">Avg Pos (Move)</th>
+                        <th className="px-3 py-2">Top Verified Queries</th>
+                        <th className="px-3 py-2">Related Guide</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {data.priorityToolsPerformance.map((pt) => (
+                        <tr key={pt.id}>
+                          <td className="px-3 py-2 font-medium text-slate-900">
+                            <div>{pt.name}</div>
+                            <div className="text-[11px] text-slate-500">{pt.path}</div>
+                          </td>
+                          <td className="px-3 py-2">{pt.clicks}</td>
+                          <td className="px-3 py-2">
+                            {pt.impressions} ({pt.prevImpressions !== null ? pt.prevImpressions : 'N/A'})
+                          </td>
+                          <td className="px-3 py-2">{(pt.ctr * 100).toFixed(2)}%</td>
+                          <td className="px-3 py-2">
+                            {pt.position !== null ? pt.position.toFixed(2) : 'N/A'}
+                            {pt.positionImprovement !== null && ` (${pt.positionImprovement >= 0 ? '+' : ''}${pt.positionImprovement.toFixed(2)})`}
+                          </td>
+                          <td className="px-3 py-2">
+                            {pt.verifiedQueries.length > 0
+                              ? pt.verifiedQueries.slice(0, 2).map((vq) => `${vq.query} (${vq.impressions})`).join(', ')
+                              : 'None reported'}
+                          </td>
+                          <td className="px-3 py-2">
+                            {pt.relatedArticles.length > 0
+                              ? pt.relatedArticles.map((a) => `${a.slug} (${a.impressions} impr)`).join(', ')
+                              : 'None'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Site Inventory & Historical Baseline Side-by-Side */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -513,19 +656,19 @@ export default function SEODashboardPage() {
       {activeTab === 'trends' && data && (
         <div className="space-y-4">
           <p className="text-xs text-slate-600">
-            Daily performance trends for {data.dateWindow.startDate} to {data.dateWindow.endDate}. Note: for Average Position, lower numbers indicate higher search visibility.
+            Actual daily GSC Search Analytics (date dimension) for {data.dateWindow.startDate} to {data.dateWindow.endDate}, kept strictly separate from rolling 28-day snapshots. For Average Position, lower numbers indicate higher search visibility.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <MiniTrendChart
-              title="Daily Clicks"
-              subtitle="Total clicks per reporting day"
+              title="Actual Daily Organic Clicks"
+              subtitle="GSC date-dimension clicks per day"
               points={data.liveMetrics.daily.map((d) => ({ label: d.keys[0], value: d.clicks }))}
               valueFormatter={(v) => String(v)}
               barColor="bg-blue-600"
             />
             <MiniTrendChart
-              title="Daily Impressions"
-              subtitle="Total impressions per reporting day"
+              title="Actual Daily Search Impressions"
+              subtitle="GSC date-dimension impressions per day"
               points={data.liveMetrics.daily.map((d) => ({ label: d.keys[0], value: d.impressions }))}
               valueFormatter={(v) => String(v)}
               barColor="bg-indigo-600"
@@ -550,6 +693,153 @@ export default function SEODashboardPage() {
 
       {/* 3. KEYWORDS */}
       {activeTab === 'keywords' && data && (
+        <div className="space-y-6">
+          {/* Keyword Ranking Distribution */}
+          <Card className="border-slate-200">
+            <CardContent className="p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Keyword Ranking Distribution (Unrounded Avg Position Bands)</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Reported query counts reflect GSC-returned rows (not all keywords known to Google). Average-position bands are not guaranteed live SERP placements.
+                  </p>
+                </div>
+                <select
+                  aria-label="Ranking distribution filter"
+                  value={distFilter}
+                  onChange={(e) => setDistFilter(e.target.value as DistributionFilter)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                >
+                  <option value="all">All reported queries</option>
+                  <option value="relevant-non-branded">Relevant non-branded queries</option>
+                  <option value="toolbox-branded">ToolBox branded queries</option>
+                  <option value="excluded">Excluded competitor / irrelevant</option>
+                </select>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-xs text-left divide-y divide-slate-200">
+                  <thead className="bg-slate-50 text-slate-600 uppercase">
+                    <tr>
+                      <th className="px-3 py-2">Band</th>
+                      <th className="px-3 py-2">Queries</th>
+                      <th className="px-3 py-2">Impressions</th>
+                      <th className="px-3 py-2">Impr Share</th>
+                      <th className="px-3 py-2">Clicks</th>
+                      <th className="px-3 py-2">CTR</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(data.rankingDistribution?.[distFilter] || []).map((b) => (
+                      <tr key={b.band}>
+                        <td className="px-3 py-2 font-medium text-slate-900">{b.band}</td>
+                        <td className="px-3 py-2">{b.queryCount}</td>
+                        <td className="px-3 py-2">{b.impressions}</td>
+                        <td className="px-3 py-2">{b.impressionSharePercent.toFixed(1)}%</td>
+                        <td className="px-3 py-2">{b.clicks}</td>
+                        <td className="px-3 py-2">{(b.ctr * 100).toFixed(2)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Keyword Ranking Movements & Milestones */}
+          <Card className="border-slate-200">
+            <CardContent className="p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Equal-Period Keyword Movements ({data.keywordMovements?.length ?? 0}) &amp; Milestones ({data.rankingMilestones?.length ?? 0})
+                </h2>
+                <span className="text-[11px] text-slate-500">Stable tolerance: ±0.5 positions; positive delta = improved</span>
+              </div>
+              {data.rankingMilestones && data.rankingMilestones.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {data.rankingMilestones.slice(0, 8).map((m, idx) => (
+                    <Badge key={`${m.query}-${m.milestone}-${idx}`} variant="outline" className="text-[11px]">
+                      {m.direction} {m.milestone}: &quot;{m.query}&quot; ({m.currentImpressions} impr{m.isLowConfidence ? ', Low Conf' : ''})
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              {data.keywordMovements && data.keywordMovements.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-xs text-left divide-y divide-slate-200">
+                    <thead className="bg-slate-50 text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-3 py-2">Query</th>
+                        <th className="px-3 py-2">Movement</th>
+                        <th className="px-3 py-2">Cur Pos</th>
+                        <th className="px-3 py-2">Prev Pos</th>
+                        <th className="px-3 py-2">Delta</th>
+                        <th className="px-3 py-2">Impr (Delta)</th>
+                        <th className="px-3 py-2">Confidence</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {data.keywordMovements.slice(0, 25).map((m) => (
+                        <tr key={m.query}>
+                          <td className="px-3 py-2 font-medium text-slate-900">{m.query}</td>
+                          <td className="px-3 py-2">{m.movement}</td>
+                          <td className="px-3 py-2">{m.currentPosition !== null ? m.currentPosition.toFixed(2) : 'N/A'}</td>
+                          <td className="px-3 py-2">{m.prevPosition !== null ? m.prevPosition.toFixed(2) : 'N/A'}</td>
+                          <td className="px-3 py-2">{m.positionImprovement !== null ? `${m.positionImprovement >= 0 ? '+' : ''}${m.positionImprovement.toFixed(2)}` : 'N/A'}</td>
+                          <td className="px-3 py-2">{m.currentImpressions ?? 0} ({m.impressionChange !== null ? `${m.impressionChange >= 0 ? '+' : ''}${m.impressionChange}` : 'N/A'})</td>
+                          <td className="px-3 py-2">{m.confidence}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">No equal-period keyword movement rows available yet.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Protected Keyword Watchlist */}
+          <Card className="border-slate-200">
+            <CardContent className="p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900">Protected Keyword Watchlist ({data.watchlist?.length ?? 0} / 50)</h2>
+                <div className="flex items-center gap-2">
+                  <Input
+                    aria-label="Add query to watchlist"
+                    placeholder="Add target query..."
+                    value={watchlistInput}
+                    onChange={(e) => setWatchlistInput(e.target.value)}
+                    className="h-8 text-xs w-52"
+                  />
+                  <Button variant="outline" size="sm" onClick={handleAddWatchlist} disabled={watchlistBusy} className="text-xs">
+                    Add
+                  </Button>
+                </div>
+              </div>
+              {watchlistMsg && <p className="text-xs text-blue-700">{watchlistMsg}</p>}
+              {data.watchlist && data.watchlist.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {data.watchlist.map((w) => (
+                    <div key={w.normalizedQuery} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs">
+                      <span>{w.query}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveWatchlist(w.query)}
+                        disabled={watchlistBusy}
+                        className="text-slate-400 hover:text-red-600 font-bold"
+                        aria-label={`Remove ${w.query} from watchlist`}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">No tracked queries in watchlist yet.</p>
+              )}
+            </CardContent>
+          </Card>
+
         <Card className="border-slate-200">
           <CardContent className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -571,11 +861,13 @@ export default function SEODashboardPage() {
                   className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                 >
                   <option value="all">All Positions</option>
-                  <option value="1–3">1–3</option>
-                  <option value=">3–10">&gt;3–10</option>
-                  <option value=">10–20">&gt;10–20</option>
-                  <option value=">20–30">&gt;20–30</option>
-                  <option value=">30">&gt;30</option>
+                  <option value="Top 3">Top 3</option>
+                  <option value="Top 10">Top 10</option>
+                  <option value="Top 20 opportunity">Top 20 opportunity</option>
+                  <option value="Top 30 opportunity">Top 30 opportunity</option>
+                  <option value="Developing visibility">Developing visibility</option>
+                  <option value="Early visibility">Early visibility</option>
+                  <option value="Beyond top 100">Beyond top 100</option>
                 </select>
                 <select
                   aria-label="Sort keywords"
@@ -641,6 +933,7 @@ export default function SEODashboardPage() {
             )}
           </CardContent>
         </Card>
+        </div>
       )}
 
       {/* 4. PAGES */}
@@ -726,6 +1019,44 @@ export default function SEODashboardPage() {
 
       {/* 5. QUERY-TO-PAGE MAPPING */}
       {activeTab === 'mapping' && data && (
+        <div className="space-y-6">
+          {data.multiPageOverlaps && data.multiPageOverlaps.length > 0 && (
+            <Card className="border-amber-200 bg-amber-50/30">
+              <CardContent className="p-6 space-y-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Multi-Page Overlap Detection ({data.multiPageOverlaps.length})
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Queries associated with multiple ToolBox URLs in verified GSC data are labeled for review and are not automatically classified as harmful cannibalization.
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-xs text-left divide-y divide-slate-200">
+                    <thead className="bg-slate-50 text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-3 py-2">Query</th>
+                        <th className="px-3 py-2">Associated Pages</th>
+                        <th className="px-3 py-2">Total Impr</th>
+                        <th className="px-3 py-2">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {data.multiPageOverlaps.map((ov) => (
+                        <tr key={ov.query}>
+                          <td className="px-3 py-2 font-medium">{ov.query}</td>
+                          <td className="px-3 py-2">
+                            {ov.pages.map((p) => `${p.path} (${p.impressions} impr, pos ${p.position.toFixed(1)})`).join(' | ')}
+                          </td>
+                          <td className="px-3 py-2">{ov.totalImpressions}</td>
+                          <td className="px-3 py-2"><Badge variant="outline">{ov.label}</Badge></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
         <Card className="border-slate-200">
           <CardContent className="p-6 space-y-4">
             <h2 className="text-sm font-bold text-slate-900">Query-to-Page Mapping (Verified GSC vs. Inferred Phase 2)</h2>
@@ -739,8 +1070,9 @@ export default function SEODashboardPage() {
                     <tr>
                       <th className="px-3 py-2">Query</th>
                       <th className="px-3 py-2">Landing Page</th>
-                      <th className="px-3 py-2">Impr</th>
-                      <th className="px-3 py-2">Pos</th>
+                      <th className="px-3 py-2">Clicks</th>
+                      <th className="px-3 py-2">Impr (Prev)</th>
+                      <th className="px-3 py-2">Pos (Prev)</th>
                       <th className="px-3 py-2">Verification</th>
                     </tr>
                   </thead>
@@ -749,8 +1081,9 @@ export default function SEODashboardPage() {
                       <tr key={`${qp.query}-${qp.page}-${idx}`}>
                         <td className="px-3 py-2 font-medium">{qp.query}</td>
                         <td className="px-3 py-2">{qp.page}</td>
-                        <td className="px-3 py-2">{qp.impressions}</td>
-                        <td className="px-3 py-2">{qp.position.toFixed(1)}</td>
+                        <td className="px-3 py-2">{qp.clicks}</td>
+                        <td className="px-3 py-2">{qp.impressions} ({qp.prevImpressions !== null ? qp.prevImpressions : 'N/A'})</td>
+                        <td className="px-3 py-2">{qp.position.toFixed(1)} ({qp.prevPosition !== null ? qp.prevPosition.toFixed(1) : 'N/A'})</td>
                         <td className="px-3 py-2"><Badge variant="outline">{qp.verification}</Badge></td>
                       </tr>
                     ))}
@@ -783,48 +1116,71 @@ export default function SEODashboardPage() {
             )}
           </CardContent>
         </Card>
+        </div>
       )}
 
       {/* 6. COUNTRIES & DEVICES */}
-      {activeTab === 'geo' && data && (
+      {activeTab === 'geo' && data && (() => {
+        const totalCountryImpr = data.liveMetrics.countries.reduce((a, c) => a + c.impressions, 0);
+        const totalCountryClicks = data.liveMetrics.countries.reduce((a, c) => a + c.clicks, 0);
+        const totalDeviceImpr = data.liveMetrics.devices.reduce((a, d) => a + d.impressions, 0);
+        const totalDeviceClicks = data.liveMetrics.devices.reduce((a, d) => a + d.clicks, 0);
+        return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card className="border-slate-200">
             <CardContent className="p-6 space-y-3">
-              <h2 className="text-sm font-bold text-slate-900">Country Breakdown</h2>
+              <h2 className="text-sm font-bold text-slate-900">Country Breakdown (GSC Country Dimension)</h2>
               {data.liveMetrics.countries.length === 0 ? (
                 <p className="text-xs text-slate-500">No live country data available.</p>
               ) : (
+                <div className="overflow-x-auto">
                 <table className="min-w-full text-xs text-left divide-y divide-slate-200">
-                  <thead className="bg-slate-50"><tr><th className="px-2 py-2">Country</th><th className="px-2 py-2">Clicks</th><th className="px-2 py-2">Impr</th><th className="px-2 py-2">Pos</th></tr></thead>
+                  <thead className="bg-slate-50"><tr><th className="px-2 py-2">Country</th><th className="px-2 py-2">Clicks (Share)</th><th className="px-2 py-2">Impr (Share)</th><th className="px-2 py-2">CTR</th><th className="px-2 py-2">Pos</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {data.liveMetrics.countries.map((c) => (
-                      <tr key={c.keys[0]}><td className="px-2 py-2 uppercase">{c.keys[0]}</td><td className="px-2 py-2">{c.clicks}</td><td className="px-2 py-2">{c.impressions}</td><td className="px-2 py-2">{c.position.toFixed(1)}</td></tr>
+                      <tr key={c.keys[0]}>
+                        <td className="px-2 py-2 uppercase">{c.keys[0]}</td>
+                        <td className="px-2 py-2">{c.clicks} ({totalCountryClicks > 0 ? ((c.clicks / totalCountryClicks) * 100).toFixed(1) : '0.0'}%)</td>
+                        <td className="px-2 py-2">{c.impressions} ({totalCountryImpr > 0 ? ((c.impressions / totalCountryImpr) * 100).toFixed(1) : '0.0'}%)</td>
+                        <td className="px-2 py-2">{(c.ctr * 100).toFixed(2)}%</td>
+                        <td className="px-2 py-2">{c.position.toFixed(1)}</td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </CardContent>
           </Card>
 
           <Card className="border-slate-200">
             <CardContent className="p-6 space-y-3">
-              <h2 className="text-sm font-bold text-slate-900">Device Breakdown (Desktop / Mobile / Tablet)</h2>
+              <h2 className="text-sm font-bold text-slate-900">Device Breakdown (Desktop / Mobile / Tablet / Other)</h2>
               {data.liveMetrics.devices.length === 0 ? (
                 <p className="text-xs text-slate-500">No live device data available.</p>
               ) : (
+                <div className="overflow-x-auto">
                 <table className="min-w-full text-xs text-left divide-y divide-slate-200">
-                  <thead className="bg-slate-50"><tr><th className="px-2 py-2">Device</th><th className="px-2 py-2">Clicks</th><th className="px-2 py-2">Impr</th><th className="px-2 py-2">Pos</th></tr></thead>
+                  <thead className="bg-slate-50"><tr><th className="px-2 py-2">Device</th><th className="px-2 py-2">Clicks (Share)</th><th className="px-2 py-2">Impr (Share)</th><th className="px-2 py-2">CTR</th><th className="px-2 py-2">Pos</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {data.liveMetrics.devices.map((d) => (
-                      <tr key={d.keys[0]}><td className="px-2 py-2">{d.keys[0]}</td><td className="px-2 py-2">{d.clicks}</td><td className="px-2 py-2">{d.impressions}</td><td className="px-2 py-2">{d.position.toFixed(1)}</td></tr>
+                      <tr key={d.keys[0]}>
+                        <td className="px-2 py-2">{d.keys[0] || 'Unknown'}</td>
+                        <td className="px-2 py-2">{d.clicks} ({totalDeviceClicks > 0 ? ((d.clicks / totalDeviceClicks) * 100).toFixed(1) : '0.0'}%)</td>
+                        <td className="px-2 py-2">{d.impressions} ({totalDeviceImpr > 0 ? ((d.impressions / totalDeviceImpr) * 100).toFixed(1) : '0.0'}%)</td>
+                        <td className="px-2 py-2">{(d.ctr * 100).toFixed(2)}%</td>
+                        <td className="px-2 py-2">{d.position.toFixed(1)}</td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </CardContent>
           </Card>
         </div>
-      )}
+        );
+      })()}
 
       {/* 7. INDEXING */}
       {activeTab === 'indexing' && (
@@ -902,11 +1258,12 @@ export default function SEODashboardPage() {
 
       {/* 9. RECOMMENDATIONS */}
       {activeTab === 'recommendations' && data && (
+        <div className="space-y-6">
         <Card className="border-slate-200">
           <CardContent className="p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Sparkles className="h-4 w-4 text-blue-600" />
-              Rules-Based SEO Recommendations ({data.recommendations.length})
+              Advisory SEO Recommendations ({data.recommendations.length})
             </div>
             {data.recommendations.length === 0 ? (
               <p className="text-xs text-slate-500">
@@ -915,23 +1272,68 @@ export default function SEODashboardPage() {
             ) : (
               <div className="space-y-3">
                 {data.recommendations.map((rec) => (
-                  <div key={rec.id} className="rounded-xl border border-slate-200 p-4 space-y-1 text-xs">
+                  <div key={rec.id} className="rounded-xl border border-slate-200 p-4 space-y-1.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-slate-900">{rec.title}</span>
-                      <div className="flex gap-1.5">
+                      <div className="flex flex-wrap gap-1.5">
                         <Badge variant="outline">{rec.category}</Badge>
-                        <Badge variant="outline">{rec.priority} ({rec.priorityScore})</Badge>
-                        <Badge variant="outline">{rec.evidenceType} / {rec.confidence} conf</Badge>
+                        {rec.queryClassification && <Badge variant="outline">{rec.queryClassification}</Badge>}
+                        <Badge variant="outline">
+                          Near: {rec.nearTermScore ?? rec.priorityScore} | Long: {rec.longTermScore ?? rec.priorityScore}
+                        </Badge>
+                        <Badge variant="outline">{rec.confidenceLevel || rec.confidence}</Badge>
                       </div>
                     </div>
-                    <p className="text-slate-600">{rec.reason} ({rec.supportingMetrics})</p>
-                    <p className="text-blue-700 font-medium">Suggested Action: {rec.suggestedAction}</p>
+                    <p className="text-slate-600">
+                      {rec.reason} ({rec.supportingMetrics}) • Target: <strong>{rec.affectedPage}</strong> ({rec.pageMappingSource || rec.evidenceType})
+                    </p>
+                    <p className="text-blue-700 font-medium">{rec.suggestedAction}</p>
+                    {rec.evidenceLimitations && (
+                      <p className="text-[11px] text-slate-500">{rec.evidenceLimitations}</p>
+                    )}
                   </div>
                 ))}
               </div>
             )}
           </CardContent>
         </Card>
+
+        {data.excludedQueries && data.excludedQueries.length > 0 && (
+          <Card className="border-slate-200">
+            <CardContent className="p-6 space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                Excluded Queries ({data.excludedQueries.length} Competitor / Site-Restricted / Irrelevant)
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-xs text-left divide-y divide-slate-200">
+                  <thead className="bg-slate-50 text-slate-600 uppercase">
+                    <tr>
+                      <th className="px-3 py-2">Query</th>
+                      <th className="px-3 py-2">Classification</th>
+                      <th className="px-3 py-2">Impr</th>
+                      <th className="px-3 py-2">Clicks</th>
+                      <th className="px-3 py-2">Avg Pos</th>
+                      <th className="px-3 py-2">Exclusion Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.excludedQueries.map((ex) => (
+                      <tr key={ex.query}>
+                        <td className="px-3 py-2 font-medium">{ex.query}</td>
+                        <td className="px-3 py-2">{ex.classification}</td>
+                        <td className="px-3 py-2">{ex.impressions}</td>
+                        <td className="px-3 py-2">{ex.clicks}</td>
+                        <td className="px-3 py-2">{ex.position.toFixed(1)}</td>
+                        <td className="px-3 py-2 text-slate-600">{ex.exclusionReason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+        </div>
       )}
 
       {/* 10. COMPETITORS */}
@@ -1078,7 +1480,7 @@ export default function SEODashboardPage() {
                 <div>Last Successful Persisted Execution: <strong>{data.monitoringStatus.lastSuccessAt || 'Not yet observed'}</strong></div>
                 <div>Next Expected Execution: <strong>{data.monitoringStatus.nextExpectedRun}</strong></div>
                 <div>Execution Duration: <strong>{data.monitoringStatus.lastDurationMs !== null ? `${data.monitoringStatus.lastDurationMs} ms` : 'N/A'}</strong> | Queue Cursor: <strong>{data.monitoringStatus.queueCursor}</strong></div>
-                <div>URLs Inspected: <strong>{data.monitoringStatus.urlsInspected}</strong> | Confirmed Indexing Changes: <strong>{data.monitoringStatus.indexingChanges}</strong> (Improved: {data.monitoringStatus.confirmedImprovements}, Regressed: {data.monitoringStatus.confirmedRegressions}, First Obs: {data.monitoringStatus.firstObservations}, Failed: {data.monitoringStatus.inspectionFailures})</div>
+                <div>URLs Inspected: <strong>{data.monitoringStatus.urlsInspected}</strong> | Confirmed Indexing Changes: <strong>{data.monitoringStatus.indexingChanges}</strong> (Improved: {data.monitoringStatus.confirmedImprovements}, Regressed: {data.monitoringStatus.confirmedRegressions}, Discovery State: {data.monitoringStatus.neutralDiscoveryChanges !== undefined ? data.monitoringStatus.neutralDiscoveryChanges : 'Not tracked'}, First Obs: {data.monitoringStatus.firstObservations}, Failed: {data.monitoringStatus.inspectionFailures})</div>
                 <div>Technical Issues Detected: <strong>{data.monitoringStatus.technicalIssuesDetected !== null ? data.monitoringStatus.technicalIssuesDetected : 'N/A'}</strong></div>
                 <div>Storage Details: {data.monitoringStatus.storageNote}</div>
                 <div>Dec 3, 2026 Indexing Baseline (Historical): <strong>{data.historicalIndexingBaseline.indexed}/{data.historicalIndexingBaseline.totalUrls}</strong> indexed ({data.historicalIndexingBaseline.indexingRatePercent}%)</div>
@@ -1105,15 +1507,24 @@ export default function SEODashboardPage() {
           </Card>
 
           {data.monitoringStatus.recentHistory.length > 0 && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <MiniTrendChart
-                title="Persisted Monitoring Clicks Trend"
-                subtitle="Daily persisted GSC 28d click snapshots"
+                title="Rolling 28-Day Click Snapshots"
+                subtitle="Persisted 28d rolling GSC clicks (not daily traffic)"
                 points={[...data.monitoringStatus.recentHistory]
                   .reverse()
                   .map((h) => ({ label: h.date, value: h.gscMetrics?.clicks ?? 0 }))}
                 valueFormatter={(v) => `${v} clicks`}
                 barColor="bg-emerald-500"
+              />
+              <MiniTrendChart
+                title="Rolling 28-Day Impression Snapshots"
+                subtitle="Persisted 28d rolling GSC impressions (not daily traffic)"
+                points={[...data.monitoringStatus.recentHistory]
+                  .reverse()
+                  .map((h) => ({ label: h.date, value: h.gscMetrics?.impressions ?? 0 }))}
+                valueFormatter={(v) => `${v} impr`}
+                barColor="bg-blue-500"
               />
               <MiniTrendChart
                 title="Persisted Technical Issues Trend"

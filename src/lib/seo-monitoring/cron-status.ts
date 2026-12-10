@@ -15,6 +15,7 @@ export type InspectionChangeType =
   | 'unchanged'
   | 'confirmed-improvement'
   | 'confirmed-regression'
+  | 'discovery-state-changed'
   | 'inspection-failed';
 
 export interface IndexingInspectionSnapshot {
@@ -63,6 +64,7 @@ export interface DailyMonitoringSnapshot {
   urlsInspected: number;
   confirmedImprovements: number;
   confirmedRegressions: number;
+  neutralDiscoveryChanges?: number;
   firstObservations: number;
   inspectionFailures: number;
   indexingChanges: number;
@@ -109,6 +111,7 @@ export interface CronMonitoringStatus {
   indexingChanges: number;
   confirmedImprovements: number;
   confirmedRegressions: number;
+  neutralDiscoveryChanges?: number;
   firstObservations: number;
   inspectionFailures: number;
   technicalIssuesDetected: number | null;
@@ -181,6 +184,7 @@ export function buildDefaultCronMonitoringStatus(
     indexingChanges: 0,
     confirmedImprovements: 0,
     confirmedRegressions: 0,
+    neutralDiscoveryChanges: 0,
     firstObservations: 0,
     inspectionFailures: 0,
     technicalIssuesDetected: null,
@@ -269,6 +273,12 @@ export async function loadCronMonitoringStatus(
   return {
     ...base,
     ...(parsedLatest ?? {}),
+    neutralDiscoveryChanges:
+      parsedLatest && 'neutralDiscoveryChanges' in parsedLatest
+        ? parsedLatest.neutralDiscoveryChanges
+        : parsedLatest
+        ? undefined
+        : base.neutralDiscoveryChanges,
     nextExpectedRun: getNextCronRunIso(),
     gscConnectionStatus: base.gscConnectionStatus,
     redisConnectionStatus: 'connected',

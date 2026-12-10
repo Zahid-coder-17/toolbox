@@ -129,6 +129,14 @@ export function classifyIndexingObservation(
     };
   }
 
+  if (!prevIndexed && !curIndexed && previous.lastCoverageState !== coverage) {
+    return {
+      changeType: 'discovery-state-changed',
+      stateChanged: false,
+      previousState: previous.lastCoverageState,
+    };
+  }
+
   return {
     changeType: 'unchanged',
     stateChanged: false,
@@ -324,6 +332,7 @@ export async function runDailySeoMonitoring(options: {
     const durationMs = Date.now() - startMs;
     const confirmedImprovements = inspectionSnapshots.filter((s) => s.changeType === 'confirmed-improvement').length;
     const confirmedRegressions = inspectionSnapshots.filter((s) => s.changeType === 'confirmed-regression').length;
+    const neutralDiscoveryChanges = inspectionSnapshots.filter((s) => s.changeType === 'discovery-state-changed').length;
     const firstObservations = inspectionSnapshots.filter((s) => s.changeType === 'first-observation').length;
     const inspectionFailures = inspectionSnapshots.filter((s) => s.changeType === 'inspection-failed').length;
     const indexingChanges = confirmedImprovements + confirmedRegressions;
@@ -349,6 +358,7 @@ export async function runDailySeoMonitoring(options: {
       indexingChanges,
       confirmedImprovements,
       confirmedRegressions,
+      neutralDiscoveryChanges,
       firstObservations,
       inspectionFailures,
       technicalIssuesDetected: technical.issues.length,
@@ -370,6 +380,7 @@ export async function runDailySeoMonitoring(options: {
       urlsInspected: (existingToday?.urlsInspected ?? 0) + inspectionSnapshots.length,
       confirmedImprovements: (existingToday?.confirmedImprovements ?? 0) + confirmedImprovements,
       confirmedRegressions: (existingToday?.confirmedRegressions ?? 0) + confirmedRegressions,
+      neutralDiscoveryChanges: (existingToday?.neutralDiscoveryChanges ?? 0) + neutralDiscoveryChanges,
       firstObservations: (existingToday?.firstObservations ?? 0) + firstObservations,
       inspectionFailures: (existingToday?.inspectionFailures ?? 0) + inspectionFailures,
       indexingChanges: (existingToday?.indexingChanges ?? 0) + indexingChanges,
