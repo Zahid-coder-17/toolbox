@@ -354,7 +354,7 @@ export const ARTICLES: ArticleDefinition[] = [
       'Learn what image pixels mean, how aspect ratio, Fit Inside, Center Crop, and Stretch work, and how to resize photos to exact dimensions like 100x100 or 1080x1080 px.',
     category: 'image',
     datePublished: '2026-12-03T03:00:00Z',
-    dateModified: '2026-12-03T03:00:00Z',
+    dateModified: '2026-12-11T09:45:00Z',
     author: {
       name: 'ToolBox Engineering Team',
       role: 'Web Performance Specialists',
@@ -433,7 +433,7 @@ export const ARTICLES: ArticleDefinition[] = [
       'Understand how character counters treat letters, spaces, punctuation, Unicode code points, grapheme clusters, and emojis, plus how custom limits work.',
     category: 'text',
     datePublished: '2026-12-03T03:00:00Z',
-    dateModified: '2026-12-03T03:00:00Z',
+    dateModified: '2026-12-11T09:45:00Z',
     author: {
       name: 'ToolBox Editorial Team',
       role: 'Content Strategists & Linguists',
@@ -494,7 +494,7 @@ export const ARTICLES: ArticleDefinition[] = [
       'Understand why PDFs get large, the difference between structural optimization and image-based rasterization, and how to choose the right PDF compression mode.',
     category: 'pdf',
     datePublished: '2026-12-03T03:00:00Z',
-    dateModified: '2026-12-03T03:00:00Z',
+    dateModified: '2026-12-11T09:45:00Z',
     author: {
       name: 'ToolBox Security Team',
       role: 'Document Security Analysts',
@@ -565,7 +565,7 @@ export const ARTICLES: ArticleDefinition[] = [
       'Learn how text diff comparison highlights added, removed, and unchanged content using Split and Unified views, Line vs. Word mode, and Ignore Case.',
     category: 'text',
     datePublished: '2026-12-03T03:00:00Z',
-    dateModified: '2026-12-03T03:00:00Z',
+    dateModified: '2026-12-11T09:45:00Z',
     author: {
       name: 'ToolBox Engineering Team',
       role: 'Developer Productivity Specialists',
@@ -585,7 +585,7 @@ export const ARTICLES: ArticleDefinition[] = [
         heading: 'What a Text Diff Means: Added, Removed, and Unchanged Content',
         content: [
           'A text diff compares an Original text against a Modified text and highlights exactly what changed between them. Every segment is classified into one of three states: Removed (present only in the original), Added (present only in the modified version), or Unchanged (identical in both).',
-          'ToolBox Text Diff Checker runs directly in your browser by pasting text into the Original and Modified editors (with an automatic diff guard up to 150,000 characters), making it practical for reviewing drafts, environment configs, and code snippets.',
+          'ToolBox Text Diff Checker runs directly in your browser by pasting text or selecting local UTF-8 plain-text and source-code files (up to 1 MiB per file, with an automatic diff guard up to 150,000 combined characters). Binary formats such as PDF, Word, Excel, and images are rejected because the tool compares plain text rather than document formatting.',
         ],
         keyTakeaway:
           'Diffs isolate exact additions and deletions so you do not have to eyeball two long documents side by side.',
@@ -607,6 +607,7 @@ export const ARTICLES: ArticleDefinition[] = [
         content: [
           'When comparing SQL keywords, environment keys, or prose where capitalization changed without altering meaning, enable Ignore Case. In ToolBox Text Diff Checker, comparing "Alpha" and "alpha" with Ignore Case active reports "1 Unchanged" while preserving the visible text.',
           'Once you finish reviewing changes, click Copy Diff to copy a plain-text summary prefixed with "+ " for added lines, "- " for removed lines, and two spaces for unchanged lines (or bracketed markers in Words mode). Note that Text Diff Checker performs lexical line/word comparison rather than language-specific syntax/AST parsing.',
+          'For large comparisons exceeding 1,000 logical rows, the preview paginates into 1,000-row pages with Previous and Next controls to keep your browser responsive. Results remain complete: full summary statistics are preserved and Copy Diff copies the entire comparison across all pages rather than only the visible preview page.',
         ],
         links: [
           { label: 'Compare Text in Text Diff Checker', href: '/tools/text/text-diff-checker' },

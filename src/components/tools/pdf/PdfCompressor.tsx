@@ -27,6 +27,7 @@ export interface PdfStructureResult {
   valid: boolean;
 }
 
+export const PDFJS_WORKER_SRC = '/workers/pdf.worker.min.mjs';
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_RASTER_PAGES = 50;
 const MAX_PAGE_PIXELS = 16_000_000; // 16 MP safety cap per rendered page
@@ -132,8 +133,10 @@ export function PdfCompressor() {
       await optimizePdfStructure(buffer);
 
       const pdfjs = await import('pdfjs-dist');
-      if (pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
-        pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+      if (pdfjs.GlobalWorkerOptions) {
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfjs.version
+          ? `${PDFJS_WORKER_SRC}?v=${encodeURIComponent(pdfjs.version)}`
+          : PDFJS_WORKER_SRC;
       }
 
       const loadingTask = pdfjs.getDocument({ data: buffer });
@@ -418,7 +421,7 @@ export function PdfCompressor() {
                       Default: Optimize PDF Structure (Recommended)
                     </div>
                     <div className="text-[11px] text-slate-600 mt-1">
-                      Repacks PDF object streams locally via pdf-lib. Preserves selectable text, links, forms, and page dimensions.
+                      Repacks PDF object streams locally via pdf-lib without rasterizing pages. May preserve selectable text, links, and forms; size reduction may be limited on scanned or already-optimized PDFs.
                     </div>
                   </button>
 
@@ -438,7 +441,7 @@ export function PdfCompressor() {
                       Advanced (Opt-In): Image-Based PDF Compression
                     </div>
                     <div className="text-[11px] text-slate-600 mt-1">
-                      Renders pages as compressed JPEG images (lossy). Useful for large scanned PDFs; requires explicit confirmation.
+                      Renders pages as compressed JPEG images (Balanced or Compact). Useful for scanned PDFs; may remove selectable text, links, and interactive features.
                     </div>
                   </button>
                 </div>
@@ -457,21 +460,28 @@ export function PdfCompressor() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant={rasterProfile === 'balanced' ? 'primary' : 'outline'}
-                      size="sm"
-                      onClick={() => setRasterProfile('balanced')}
-                    >
-                      Balanced (1.5× scale, 75% JPEG)
-                    </Button>
-                    <Button
-                      variant={rasterProfile === 'compact' ? 'primary' : 'outline'}
-                      size="sm"
-                      onClick={() => setRasterProfile('compact')}
-                    >
-                      Compact (1.0× scale, 55% JPEG)
-                    </Button>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant={rasterProfile === 'balanced' ? 'primary' : 'outline'}
+                        size="sm"
+                        onClick={() => setRasterProfile('balanced')}
+                      >
+                        Balanced (1.5× scale, 75% JPEG)
+                      </Button>
+                      <Button
+                        variant={rasterProfile === 'compact' ? 'primary' : 'outline'}
+                        size="sm"
+                        onClick={() => setRasterProfile('compact')}
+                      >
+                        Compact (1.0× scale, 55% JPEG)
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      {rasterProfile === 'balanced'
+                        ? 'Balanced balances output size and visual clarity for scanned PDFs, and may remove selectable text, links, and forms.'
+                        : 'Compact uses stronger rasterization for smaller output with lower visual quality, and may remove selectable text, links, and forms.'}
+                    </p>
                   </div>
 
                   <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">

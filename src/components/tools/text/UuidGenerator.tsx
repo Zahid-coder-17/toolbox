@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { copyToClipboard, downloadText } from '@/lib/utils';
 import { Copy, RefreshCw, Download, Check, ShieldCheck } from 'lucide-react';
 
+const emptySubscribe = () => () => {};
+
 export function UuidGenerator() {
+  const isClientReady = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [quantity, setQuantity] = useState(5);
   const [uppercase, setUppercase] = useState(false);
   const [removeHyphens, setRemoveHyphens] = useState(false);
@@ -38,6 +41,7 @@ export function UuidGenerator() {
   };
 
   const uuids = useMemo(() => {
+    if (!isClientReady) return [];
     const list: string[] = [];
     const count = Math.min(1000, Math.max(1, quantity));
     for (let i = 0; i < count; i++) {
@@ -45,7 +49,7 @@ export function UuidGenerator() {
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quantity, uppercase, removeHyphens, addBraces, refreshKey]);
+  }, [isClientReady, quantity, uppercase, removeHyphens, addBraces, refreshKey]);
 
   const generateBatch = () => {
     setRefreshKey((k) => k + 1);
@@ -114,7 +118,7 @@ export function UuidGenerator() {
                 <RefreshCw className="h-3.5 w-3.5 mr-1" />
                 Regenerate
               </Button>
-              <Button variant="outline" size="sm" onClick={handleCopyAll}>
+              <Button variant="outline" size="sm" onClick={handleCopyAll} disabled={uuids.length === 0}>
                 {copiedAll ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedAll ? 'Copied All' : 'Copy All'}
               </Button>
@@ -122,6 +126,7 @@ export function UuidGenerator() {
                 variant="outline"
                 size="sm"
                 onClick={() => downloadText(uuids.join('\n'), 'uuids.txt')}
+                disabled={uuids.length === 0}
               >
                 <Download className="h-3.5 w-3.5" />
                 Download
@@ -178,7 +183,12 @@ export function UuidGenerator() {
           </div>
 
           <div className="max-h-[420px] overflow-y-auto space-y-1.5 pt-2">
-            {uuids.map((uuid, idx) => (
+            {uuids.length === 0 ? (
+              <div className="rounded-lg bg-slate-50 px-3.5 py-3 text-xs text-slate-500 border border-slate-100">
+                Initializing secure browser UUID generator...
+              </div>
+            ) : (
+              uuids.map((uuid, idx) => (
               <div
                 key={idx}
                 onClick={() => handleCopySingle(uuid, idx)}
@@ -195,7 +205,8 @@ export function UuidGenerator() {
                   )}
                 </span>
               </div>
-            ))}
+            ))
+            )}
           </div>
         </CardContent>
       </Card>

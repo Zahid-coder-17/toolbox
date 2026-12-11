@@ -352,6 +352,30 @@ export default async function CategoryPage({
             <p className="mt-3 text-sm text-slate-600 leading-relaxed max-w-4xl">
               {editorial.overview}
             </p>
+            {category.id === 'image' && (
+              <p className="mt-3 text-sm text-slate-700">
+                New to pixel dimensions and aspect ratios? Read{' '}
+                <Link
+                  href="/blog/how-to-resize-image-in-pixels"
+                  className="font-semibold text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-xs"
+                >
+                  How to resize images in pixels
+                </Link>
+                .
+              </p>
+            )}
+            {category.id === 'text' && (
+              <p className="mt-3 text-sm text-slate-700">
+                Comparing code, config files, or document revisions? Read{' '}
+                <Link
+                  href="/blog/how-to-compare-text-and-code-online"
+                  className="font-semibold text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-xs"
+                >
+                  How to compare two text or code files online
+                </Link>
+                .
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-slate-100">

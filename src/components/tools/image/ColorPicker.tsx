@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { copyToClipboard } from '@/lib/utils';
 import { Copy, Check, Pipette, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+
+const emptySubscribe = () => () => {};
 
 export function ColorPicker() {
   const [color, setColor] = useState('#2563eb');
@@ -179,7 +181,11 @@ export function ColorPicker() {
     }
   };
 
-  const hasEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
+  const hasEyeDropper = useSyncExternalStore(
+    emptySubscribe,
+    () => typeof window !== 'undefined' && 'EyeDropper' in window,
+    () => false
+  );
 
   return (
     <div className="space-y-6">

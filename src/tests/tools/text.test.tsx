@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { act } from 'react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { WordCounter } from '@/components/tools/text/WordCounter';
@@ -361,6 +363,32 @@ describe('TEXT & DEVELOPER TOOLS (8/8)', () => {
       // Test boundary clamp: 5000 -> clamps to 1000
       fireEvent.change(qtyInput, { target: { value: '5000' } });
       expect(qtyInput).toHaveValue(1000);
+    });
+
+    it('hydration: renders deterministic SSR HTML and hydrates without mismatch before generating v4 UUIDs', async () => {
+      const ssr1 = renderToString(<UuidGenerator />);
+      const ssr2 = renderToString(<UuidGenerator />);
+      expect(ssr1).toBe(ssr2);
+      expect(ssr1).toContain('Initializing secure browser UUID generator...');
+      expect(ssr1).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}/i);
+
+      const container = document.createElement('div');
+      container.innerHTML = ssr1;
+      document.body.appendChild(container);
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      let root!: ReturnType<typeof hydrateRoot>;
+      await act(async () => {
+        root = hydrateRoot(container, <React.StrictMode><UuidGenerator /></React.StrictMode>);
+      });
+
+      expect(errSpy).not.toHaveBeenCalled();
+      const uuidMatches = container.textContent?.match(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi) || [];
+      expect(uuidMatches.length).toBe(5);
+
+      errSpy.mockRestore();
+      await act(async () => { root.unmount(); });
+      container.remove();
     });
   });
 });

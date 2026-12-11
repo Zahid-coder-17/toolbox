@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { copyToClipboard } from '@/lib/utils';
@@ -13,6 +13,7 @@ import {
   Copy,
   Check,
   AlertCircle,
+  FileUp,
 } from 'lucide-react';
 
 export interface LineDiffRow {
@@ -23,6 +24,79 @@ export interface LineDiffRow {
 }
 
 const MAX_AUTO_DIFF_CHARS = 150_000;
+export const MAX_DIFF_FILE_SIZE_BYTES = 1_048_576; // 1 MiB
+export const MAX_RENDERED_DIFF_ROWS = 1000;
+
+const SUPPORTED_TEXT_EXTENSIONS = new Set([
+  'txt', 'log', 'md', 'html', 'css', 'js', 'ts', 'jsx', 'tsx',
+  'py', 'java', 'kt', 'c', 'cpp', 'go', 'rs', 'json', 'xml',
+  'csv', 'yaml', 'yml', 'ini', 'conf', 'toml', 'sql', 'sh', 'bat', 'ps1',
+]);
+
+const REJECTED_BINARY_EXTENSIONS = new Set([
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tiff', 'heic', 'avif',
+  'zip', 'rar', '7z', 'tar', 'gz', 'exe', 'dll', 'so', 'dylib', 'bin', 'wasm', 'class', 'pyc',
+]);
+
+function hasBinarySignature(bytes: Uint8Array): boolean {
+  if (bytes.length === 0) return false;
+  // Null byte check (strictly unexpected in UTF-8 plain text/code)
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] === 0) return true;
+  }
+  // %PDF-
+  if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d) return true;
+  // PK (ZIP/DOCX/XLSX/PPTX)
+  if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05)) return true;
+  // PNG
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true;
+  // JPEG
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
+  // GIF
+  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true;
+  // GZIP
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) return true;
+  // ELF
+  if (bytes.length >= 4 && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) return true;
+  return false;
+}
+
+export async function readValidatedTextFile(file: File): Promise<string> {
+  if (file.size > MAX_DIFF_FILE_SIZE_BYTES) {
+    throw new Error('Selected file exceeds the 1 MiB (1,048,576 bytes) browser comparison limit.');
+  }
+
+  const name = file.name || '';
+  const baseName = name.split(/[/\\]/).pop() || '';
+  const dotIdx = baseName.lastIndexOf('.');
+  const ext = dotIdx > 0 ? baseName.slice(dotIdx + 1).toLowerCase() : '';
+
+  if (ext && REJECTED_BINARY_EXTENSIONS.has(ext)) {
+    throw new Error(`Unsupported binary or document format (.${ext}). Only plain-text and source-code files are supported.`);
+  }
+  if (ext && !SUPPORTED_TEXT_EXTENSIONS.has(ext)) {
+    throw new Error(`Unsupported file extension (.${ext}). Select a supported UTF-8 plain-text or code file.`);
+  }
+
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch {
+    throw new Error('Failed to read the selected file from your device.');
+  }
+
+  const bytes = new Uint8Array(buffer);
+  if (hasBinarySignature(bytes)) {
+    throw new Error('Selected file appears to contain binary data and cannot be compared as plain text.');
+  }
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error('Unsupported text encoding. Please select a valid UTF-8 encoded text file.');
+  }
+}
 
 /**
  * Builds line-numbered diff rows from diffLines changes.
@@ -103,6 +177,56 @@ export function TextDiffChecker() {
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [ignoreCase, setIgnoreCase] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const [origFileStatus, setOrigFileStatus] = useState<{ fileName: string | null; isEdited: boolean; isReading: boolean; error: string | null }>({
+    fileName: null, isEdited: false, isReading: false, error: null,
+  });
+  const [modFileStatus, setModFileStatus] = useState<{ fileName: string | null; isEdited: boolean; isReading: boolean; error: string | null }>({
+    fileName: null, isEdited: false, isReading: false, error: null,
+  });
+
+  const origFileInputRef = useRef<HTMLInputElement>(null);
+  const modFileInputRef = useRef<HTMLInputElement>(null);
+  const origReadSeqRef = useRef(0);
+  const modReadSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const handleFileChange = async (side: 'original' | 'modified', e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const seqRef = side === 'original' ? origReadSeqRef : modReadSeqRef;
+    const setStatus = side === 'original' ? setOrigFileStatus : setModFileStatus;
+    const setText = side === 'original' ? setOriginal : setModified;
+
+    const seq = ++seqRef.current;
+    const safeName = (file.name || 'selected-file').split(/[/\\]/).pop() || 'selected-file';
+    setStatus((prev) => ({ ...prev, isReading: true, error: null }));
+
+    try {
+      const text = await readValidatedTextFile(file);
+      if (!isMountedRef.current || seq !== seqRef.current) return;
+      setText(text);
+      setCurrentPage(1);
+      setStatus({ fileName: safeName, isEdited: false, isReading: false, error: null });
+    } catch (err) {
+      if (!isMountedRef.current || seq !== seqRef.current) return;
+      setStatus((prev) => ({
+        ...prev,
+        isReading: false,
+        error: err instanceof Error ? err.message : 'Unable to read selected file.',
+      }));
+    }
+  };
 
   const isTooLarge = original.length + modified.length > MAX_AUTO_DIFF_CHARS;
 
@@ -151,8 +275,13 @@ export function TextDiffChecker() {
   }, [diffResult, lineRows, granularity]);
 
   const handleSwap = () => {
+    origReadSeqRef.current++;
+    modReadSeqRef.current++;
     setOriginal(modified);
     setModified(original);
+    setCurrentPage(1);
+    setOrigFileStatus({ ...modFileStatus, isReading: false, error: null });
+    setModFileStatus({ ...origFileStatus, isReading: false, error: null });
   };
 
   const handleCopyDiff = async () => {
@@ -167,8 +296,25 @@ export function TextDiffChecker() {
     setTimeout(() => setCopyStatus('idle'), 2500);
   };
 
-  const splitLeftRows = lineRows.filter((r) => r.type !== 'added');
-  const splitRightRows = lineRows.filter((r) => r.type !== 'removed');
+  const totalLogicalRows = granularity === 'lines' ? lineRows.length : diffResult.length;
+  const totalPages = Math.max(1, Math.ceil(totalLogicalRows / MAX_RENDERED_DIFF_ROWS));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safePage - 1) * MAX_RENDERED_DIFF_ROWS;
+  const pageEndIndex = Math.min(totalLogicalRows, pageStartIndex + MAX_RENDERED_DIFF_ROWS);
+
+  const visibleLineRows = useMemo(
+    () => (granularity === 'lines' ? lineRows.slice(pageStartIndex, pageEndIndex) : []),
+    [granularity, lineRows, pageStartIndex, pageEndIndex]
+  );
+
+  const visibleWordParts = useMemo(
+    () => (granularity === 'words' ? diffResult.slice(pageStartIndex, pageEndIndex) : []),
+    [granularity, diffResult, pageStartIndex, pageEndIndex]
+  );
+
+  const splitLeftRows = useMemo(() => visibleLineRows.filter((r) => r.type !== 'added'), [visibleLineRows]);
+  const splitRightRows = useMemo(() => visibleLineRows.filter((r) => r.type !== 'removed'), [visibleLineRows]);
+  const isPaginated = totalLogicalRows > MAX_RENDERED_DIFF_ROWS;
 
   return (
     <div className="space-y-6">
@@ -178,7 +324,10 @@ export function TextDiffChecker() {
           <Button
             variant={viewMode === 'split' ? 'primary' : 'secondary'}
             size="sm"
-            onClick={() => setViewMode('split')}
+            onClick={() => {
+              setViewMode('split');
+              setCurrentPage(1);
+            }}
           >
             <SplitSquareVertical className="h-3.5 w-3.5" />
             Side by Side
@@ -186,7 +335,10 @@ export function TextDiffChecker() {
           <Button
             variant={viewMode === 'unified' ? 'primary' : 'secondary'}
             size="sm"
-            onClick={() => setViewMode('unified')}
+            onClick={() => {
+              setViewMode('unified');
+              setCurrentPage(1);
+            }}
           >
             <Rows className="h-3.5 w-3.5" />
             Unified View
@@ -195,14 +347,20 @@ export function TextDiffChecker() {
           <Button
             variant={granularity === 'lines' ? 'primary' : 'outline'}
             size="sm"
-            onClick={() => setGranularity('lines')}
+            onClick={() => {
+              setGranularity('lines');
+              setCurrentPage(1);
+            }}
           >
             Lines
           </Button>
           <Button
             variant={granularity === 'words' ? 'primary' : 'outline'}
             size="sm"
-            onClick={() => setGranularity('words')}
+            onClick={() => {
+              setGranularity('words');
+              setCurrentPage(1);
+            }}
           >
             Words
           </Button>
@@ -213,7 +371,10 @@ export function TextDiffChecker() {
             <input
               type="checkbox"
               checked={ignoreWhitespace}
-              onChange={(e) => setIgnoreWhitespace(e.target.checked)}
+              onChange={(e) => {
+                setIgnoreWhitespace(e.target.checked);
+                setCurrentPage(1);
+              }}
               className="rounded text-blue-600 focus:ring-blue-500"
             />
             <span>Ignore Whitespace</span>
@@ -222,7 +383,10 @@ export function TextDiffChecker() {
             <input
               type="checkbox"
               checked={ignoreCase}
-              onChange={(e) => setIgnoreCase(e.target.checked)}
+              onChange={(e) => {
+                setIgnoreCase(e.target.checked);
+                setCurrentPage(1);
+              }}
               className="rounded text-blue-600 focus:ring-blue-500"
             />
             <span>Ignore Case</span>
@@ -249,8 +413,13 @@ export function TextDiffChecker() {
             variant="ghost"
             size="sm"
             onClick={() => {
+              origReadSeqRef.current++;
+              modReadSeqRef.current++;
               setOriginal('');
               setModified('');
+              setCurrentPage(1);
+              setOrigFileStatus({ fileName: null, isEdited: false, isReading: false, error: null });
+              setModFileStatus({ fileName: null, isEdited: false, isReading: false, error: null });
             }}
             className="text-red-600 hover:bg-red-50"
             aria-label="Clear both texts"
@@ -307,13 +476,59 @@ export function TextDiffChecker() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardContent className="p-4 space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Original Text (Before)
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Original Text (Before)
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={origFileInputRef}
+                  type="file"
+                  className="sr-only"
+                  aria-label="Original text file input"
+                  onChange={(e) => handleFileChange('original', e)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => origFileInputRef.current?.click()}
+                  aria-label="Choose original file"
+                >
+                  <FileUp className="h-3.5 w-3.5 mr-1" />
+                  Choose original file
+                </Button>
+              </div>
             </div>
+            {origFileStatus.fileName && (
+              <div className="text-[11px] text-slate-600 flex items-center gap-2" role="status">
+                <span className="font-medium truncate max-w-[240px]">File: {origFileStatus.fileName}</span>
+                {origFileStatus.isEdited && (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Edited since import
+                  </span>
+                )}
+              </div>
+            )}
+            {origFileStatus.error && (
+              <div role="alert" className="flex items-center gap-1.5 rounded-lg bg-red-50 p-2 text-[11px] text-red-700 border border-red-200">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                <span>{origFileStatus.error}</span>
+              </div>
+            )}
             <textarea
               value={original}
-              onChange={(e) => setOriginal(e.target.value)}
-              placeholder="Paste original text here..."
+              onChange={(e) => {
+                origReadSeqRef.current++;
+                setOriginal(e.target.value);
+                setCurrentPage(1);
+                setOrigFileStatus((prev) => ({
+                  ...prev,
+                  isReading: false,
+                  isEdited: prev.fileName ? true : false,
+                }));
+              }}
+              placeholder="Paste original text or choose a UTF-8 file (max 1 MiB)..."
               className="w-full min-h-[220px] p-2 font-mono text-xs text-slate-800 bg-slate-50/50 rounded-lg focus:outline-none resize-y"
               aria-label="Original text input"
             />
@@ -322,28 +537,119 @@ export function TextDiffChecker() {
 
         <Card>
           <CardContent className="p-4 space-y-2">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Modified Text (After)
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Modified Text (After)
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={modFileInputRef}
+                  type="file"
+                  className="sr-only"
+                  aria-label="Modified text file input"
+                  onChange={(e) => handleFileChange('modified', e)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => modFileInputRef.current?.click()}
+                  aria-label="Choose modified file"
+                >
+                  <FileUp className="h-3.5 w-3.5 mr-1" />
+                  Choose modified file
+                </Button>
+              </div>
             </div>
+            {modFileStatus.fileName && (
+              <div className="text-[11px] text-slate-600 flex items-center gap-2" role="status">
+                <span className="font-medium truncate max-w-[240px]">File: {modFileStatus.fileName}</span>
+                {modFileStatus.isEdited && (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Edited since import
+                  </span>
+                )}
+              </div>
+            )}
+            {modFileStatus.error && (
+              <div role="alert" className="flex items-center gap-1.5 rounded-lg bg-red-50 p-2 text-[11px] text-red-700 border border-red-200">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                <span>{modFileStatus.error}</span>
+              </div>
+            )}
             <textarea
               value={modified}
-              onChange={(e) => setModified(e.target.value)}
-              placeholder="Paste modified text here..."
+              onChange={(e) => {
+                modReadSeqRef.current++;
+                setModified(e.target.value);
+                setCurrentPage(1);
+                setModFileStatus((prev) => ({
+                  ...prev,
+                  isReading: false,
+                  isEdited: prev.fileName ? true : false,
+                }));
+              }}
+              placeholder="Paste modified text or choose a UTF-8 file (max 1 MiB)..."
               className="w-full min-h-[220px] p-2 font-mono text-xs text-slate-800 bg-slate-50/50 rounded-lg focus:outline-none resize-y"
               aria-label="Modified text input"
             />
           </CardContent>
         </Card>
       </div>
+      <p className="text-[11px] text-slate-500">
+        Supports UTF-8 plain-text and source-code files up to 1 MiB per file (plain-text comparison only; binary, PDF, Word, and Excel files are rejected). Automatic diff runs up to 150,000 combined characters.
+      </p>
 
       {/* Diff Result Rendering */}
       <Card>
         <CardContent className="p-4 sm:p-6 space-y-3">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 pb-2 border-b border-slate-100 flex items-center justify-between">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 pb-2 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
             <span>
               Difference Visualizer ({viewMode === 'split' ? 'Side-by-Side Comparison' : 'Unified Comparison'})
             </span>
+            {isPaginated && (
+              <span className="text-[11px] font-medium normal-case text-slate-600">
+                Showing rows {(pageStartIndex + 1).toLocaleString()}–{pageEndIndex.toLocaleString()} of {totalLogicalRows.toLocaleString()}
+              </span>
+            )}
           </div>
+
+          {isPaginated && (
+            <div
+              role="region"
+              aria-label="Comparison preview pagination"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-900"
+            >
+              <span>
+                Large comparison preview is paginated ({MAX_RENDERED_DIFF_ROWS.toLocaleString()} rows per page). Full statistics and Copy Diff include all {totalLogicalRows.toLocaleString()} rows.
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  aria-label="Previous diff page"
+                >
+                  Previous
+                </Button>
+                <span className="font-mono font-semibold text-slate-800">
+                  Page {safePage} of {totalPages}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  aria-label="Next diff page"
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
 
           {diffResult.length === 0 || (!original && !modified) ? (
             <div className="text-slate-400 py-8 text-center font-mono text-xs bg-slate-900 rounded-lg">
@@ -406,7 +712,7 @@ export function TextDiffChecker() {
               </div>
             ) : (
               <div className="font-mono text-xs leading-relaxed overflow-x-auto rounded-lg bg-slate-900 p-4 text-slate-100 min-h-[200px] space-y-0.5">
-                {lineRows.map((row, index) => (
+                {visibleLineRows.map((row, index) => (
                   <div
                     key={index}
                     className={`flex items-start gap-2 px-1 rounded-xs ${
@@ -437,7 +743,7 @@ export function TextDiffChecker() {
                 <div className="text-[10px] text-slate-400 font-bold uppercase mb-2 border-b border-slate-800 pb-1">
                   Original View (Words)
                 </div>
-                {diffResult
+                {visibleWordParts
                   .filter((part) => !part.added)
                   .map((part, index) => (
                     <span
@@ -456,7 +762,7 @@ export function TextDiffChecker() {
                 <div className="text-[10px] text-slate-400 font-bold uppercase mb-2 border-b border-slate-800 pb-1">
                   Modified View (Words)
                 </div>
-                {diffResult
+                {visibleWordParts
                   .filter((part) => !part.removed)
                   .map((part, index) => (
                     <span
@@ -474,7 +780,7 @@ export function TextDiffChecker() {
             </div>
           ) : (
             <div className="font-mono text-xs leading-relaxed overflow-x-auto rounded-lg bg-slate-900 p-4 text-slate-100 min-h-[200px] whitespace-pre-wrap">
-              {diffResult.map((part: Change, index: number) => (
+              {visibleWordParts.map((part: Change, index: number) => (
                 <span
                   key={index}
                   className={

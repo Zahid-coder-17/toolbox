@@ -16,6 +16,12 @@ test.describe('ToolBox Application E2E Test Suite', () => {
   test('quick search modal filters tools interactively', async ({ page }) => {
     await page.goto('/');
 
+    // Dismiss first-visit consent modal if visible so header controls are interactive
+    const rejectConsent = page.getByRole('button', { name: /reject non-essential/i });
+    if (await rejectConsent.isVisible()) {
+      await rejectConsent.click();
+    }
+
     // Open quick search modal
     const searchTrigger = page.getByRole('button', { name: /search tools/i });
     await searchTrigger.click();
@@ -25,8 +31,9 @@ test.describe('ToolBox Application E2E Test Suite', () => {
     await expect(searchInput).toBeVisible();
     await searchInput.fill('diff');
 
-    // Should show Text Diff Checker
-    await expect(page.getByRole('link', { name: /text diff checker/i })).toBeVisible();
+    // Should show Text Diff Checker inside the quick search modal
+    const searchModal = searchInput.locator('xpath=ancestor::div[contains(@class,"fixed")]');
+    await expect(searchModal.getByRole('link', { name: /text diff checker/i })).toBeVisible();
   });
 
   test('category navigation across all 4 hubs', async ({ page }) => {
@@ -71,14 +78,14 @@ test.describe('ToolBox Application E2E Test Suite', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('EMI Calculator (Loan Calculator)');
     await expect(page.getByText('Monthly EMI Payment')).toBeVisible();
     await expect(page.getByText('$2,177.77')).toBeVisible();
-    await expect(page.getByText('Amortization Schedule')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Amortization Schedule', exact: true })).toBeVisible();
   });
 
   test('percentage calculator solves multiple scenarios', async ({ page }) => {
     await page.goto('/tools/calculators/percentage-calculator');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Percentage Calculator');
-    await expect(page.getByText('30.00')).toBeVisible();
+    await expect(page.getByText('Result', { exact: true }).locator('..').getByText('30.00', { exact: true })).toBeVisible();
   });
 
   test('legal and trust pages render with valid headings', async ({ page }) => {

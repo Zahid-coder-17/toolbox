@@ -1,4 +1,6 @@
 import React from 'react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { QrCodeGenerator } from '@/components/tools/image/QrCodeGenerator';
@@ -92,6 +94,61 @@ describe('IMAGE & QR UTILITIES (8/8)', () => {
 
       // Fallback maintains valid component rendering
       expect(screen.getByText(/WCAG 2.1 Accessibility/i)).toBeInTheDocument();
+    });
+
+    it('hydration & EyeDropper: hydrates without mismatch when EyeDropper is supported and handles pick/cancel/unsupported', async () => {
+      const openMock = vi.fn().mockResolvedValue({ sRGBHex: '#ff5500' });
+      const win = window as unknown as { EyeDropper?: unknown };
+      const origEyeDropper = win.EyeDropper;
+      win.EyeDropper = function EyeDropper() {
+        return { open: openMock };
+      };
+
+      try {
+        const ssrHtml = renderToString(<ColorPicker />);
+        expect(ssrHtml).not.toContain('Pick from screen');
+
+        const container = document.createElement('div');
+        container.innerHTML = ssrHtml;
+        document.body.appendChild(container);
+        const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        let root!: ReturnType<typeof hydrateRoot>;
+        await act(async () => {
+          root = hydrateRoot(container, <React.StrictMode><ColorPicker /></React.StrictMode>);
+        });
+
+        expect(errSpy).not.toHaveBeenCalled();
+        const pickBtn = container.querySelector('button[title="Pick from screen"]') as HTMLButtonElement | null;
+        expect(pickBtn).not.toBeNull();
+
+        await act(async () => {
+          pickBtn?.click();
+        });
+        expect(openMock).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toContain('#FF5500');
+
+        // Rejection / cancellation does not crash
+        openMock.mockRejectedValueOnce(new Error('User aborted'));
+        await act(async () => {
+          pickBtn?.click();
+        });
+        expect(container.textContent).toContain('#FF5500');
+
+        errSpy.mockRestore();
+        await act(async () => { root.unmount(); });
+        container.remove();
+      } finally {
+        if (origEyeDropper === undefined) {
+          delete win.EyeDropper;
+        } else {
+          win.EyeDropper = origEyeDropper;
+        }
+      }
+
+      // Unsupported browser fallback
+      render(<ColorPicker />);
+      expect(screen.queryByTitle('Pick from screen')).not.toBeInTheDocument();
     });
   });
 

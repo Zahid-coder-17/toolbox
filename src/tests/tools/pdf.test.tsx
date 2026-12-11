@@ -1,7 +1,9 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { PdfCompressor } from '@/components/tools/pdf/PdfCompressor';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PDFJS_WORKER_SRC, PdfCompressor } from '@/components/tools/pdf/PdfCompressor';
 import { PdfMerger } from '@/components/tools/pdf/PdfMerger';
 import { PdfSplitter } from '@/components/tools/pdf/PdfSplitter';
 import { PdfToJpg } from '@/components/tools/pdf/PdfToJpg';
@@ -131,6 +133,25 @@ describe('PDF UTILITIES (4/4)', () => {
 
       fireEvent.change(fileInput, { target: { files: [hugeFile] } });
       expect(screen.getByText(/exceeds the maximum allowed size of 50 MB/i)).toBeInTheDocument();
+    });
+  });
+
+  // 5. Same-origin PDF.js Worker Verification
+  describe('PDF Compressor Local Worker Configuration', () => {
+    it('configures same-origin worker path without external CDN URL', () => {
+      expect(PDFJS_WORKER_SRC).toBe('/workers/pdf.worker.min.mjs');
+      expect(PDFJS_WORKER_SRC).not.toContain('unpkg.com');
+    });
+
+    it('keeps public/workers/pdf.worker.min.mjs and LICENSE synced with installed pdfjs-dist', () => {
+      const publicWorker = path.join(process.cwd(), 'public', 'workers', 'pdf.worker.min.mjs');
+      const pkgWorker = path.join(process.cwd(), 'node_modules', 'pdfjs-dist', 'build', 'pdf.worker.min.mjs');
+      const publicLicense = path.join(process.cwd(), 'public', 'workers', 'pdf.worker.LICENSE.txt');
+      const pkgLicense = path.join(process.cwd(), 'node_modules', 'pdfjs-dist', 'LICENSE');
+      expect(fs.existsSync(publicWorker)).toBe(true);
+      expect(fs.statSync(publicWorker).size).toBe(fs.statSync(pkgWorker).size);
+      expect(fs.existsSync(publicLicense)).toBe(true);
+      expect(fs.readFileSync(publicLicense, 'utf8')).toBe(fs.readFileSync(pkgLicense, 'utf8'));
     });
   });
 });

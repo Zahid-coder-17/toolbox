@@ -235,19 +235,33 @@ export function CharacterCounter() {
                 Custom Character Limit
               </label>
               <p className="text-xs text-slate-500">
-                Set any positive integer limit to track remaining characters without truncating your text.
+                Tracks Total Characters (Unicode code points, including spaces) from 1 to 10,000,000 without truncating your text. Clear the input to remove the limit.
               </p>
             </div>
-            <div className="w-full sm:w-48">
-              <Input
-                id="custom-char-limit"
-                type="number"
-                min={1}
-                placeholder="e.g. 500"
-                value={customLimitInput}
-                onChange={(e) => setCustomLimitInput(e.target.value)}
-                aria-label="Custom character limit"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="w-full sm:w-44">
+                <Input
+                  id="custom-char-limit"
+                  type="number"
+                  min={1}
+                  max={10000000}
+                  placeholder="e.g. 500"
+                  value={customLimitInput}
+                  onChange={(e) => setCustomLimitInput(e.target.value)}
+                  aria-label="Custom character limit"
+                />
+              </div>
+              {customLimitInput && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCustomLimitInput('')}
+                  aria-label="Clear custom limit"
+                >
+                  Clear
+                </Button>
+              )}
             </div>
           </div>
 
@@ -270,6 +284,8 @@ export function CharacterCounter() {
                 <span className={customExceeded ? 'text-red-800' : 'text-emerald-900'}>
                   {customExceeded
                     ? `Limit exceeded by ${Math.abs(customRemaining)} characters`
+                    : customRemaining === 0
+                    ? 'Limit reached (0 characters remaining)'
                     : `${customRemaining} characters remaining`}
                 </span>
                 <span className="font-mono text-slate-700">

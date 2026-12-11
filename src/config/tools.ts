@@ -244,7 +244,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     metaTitle: 'Character Counter Online – Count Letters',
     metaDescription:
-      'Count characters and letters in your text online for free. Check text length, spaces and supported character limits with ToolBox.',
+      'Count characters with and without spaces online for free. Check Unicode graphemes, custom character limits, and remaining or over-limit counts in your browser.',
   },
   {
     id: 'case-converter',
@@ -441,13 +441,14 @@ export const TOOLS: ToolDefinition[] = [
     iconName: 'GitCompare',
     keywords: ['text diff checker', 'diff checker online', 'compare text online', 'compare code online', 'code difference checker', 'text comparison tool', 'config compare'],
     features: [
+      'Local UTF-8 plain-text and source-code file selection (up to 1 MiB per file) alongside direct text pasting',
       'Side-by-Side (split) and Unified (inline) views with accurate line numbers',
       'Line-level and word-level diff granularity',
       'Optional Ignore Case and Ignore Whitespace toggles (preserving displayed text casing)',
-      'One-click Copy Diff button for plain-text + / - comparison output and Swap button',
+      'One-click Copy Diff button for complete plain-text + / - comparison output, Swap button, and paginated preview (1,000 rows per page) for large diffs',
     ],
     howToSteps: [
-      { name: 'Paste Original and Modified Text', text: 'Enter your baseline text, config, or code into Original Text and the updated version into Modified Text.' },
+      { name: 'Paste Text or Choose Local Files', text: 'Paste text or select UTF-8 plain-text/code files (up to 1 MiB each) for Original and Modified inputs.' },
       { name: 'Choose View & Comparison Options', text: 'Select Side by Side or Unified View, Lines or Words, and optionally enable Ignore Case or Ignore Whitespace.' },
       { name: 'Inspect Line Numbers or Copy Diff', text: 'Review numbered additions (+) and deletions (-), or click Copy Diff to copy a readable summary.' },
     ],
@@ -464,8 +465,8 @@ export const TOOLS: ToolDefinition[] = [
             body: 'Enabling Ignore Case compares text without penalizing uppercase/lowercase differences while keeping your original text casing intact in the editors and output. Ignore Whitespace helps filter indentation or spacing noise.',
           },
           {
-            heading: 'Copying Results & Practical Config Comparison Tips',
-            body: 'Click Copy Diff to copy a clean plain-text diff (+ added, - removed) to your clipboard. Note that comparisons are text-based line/word diffs rather than language-specific syntax-aware AST parsing.',
+            heading: 'Copying Results, Large-Diff Pagination & Guard Limits',
+            body: 'Click Copy Diff to copy the complete plain-text diff (+ added, - removed) across all rows. Comparisons over 1,000 rows paginate the preview (1,000 rows per page) to keep scrolling responsive while preserving full statistics and complete Copy Diff output. The 1 MiB per-file import limit and the 150,000-character combined comparison guard are separate safeguards; comparisons are text-based line/word diffs rather than syntax-aware AST parsing.',
           },
         ],
       },
@@ -503,6 +504,10 @@ export const TOOLS: ToolDefinition[] = [
         question: 'Does the tool perform syntax-aware code parsing?',
         answer: 'No. It performs fast text-based line and word diffing rather than language-specific AST parsing.',
       },
+      {
+        question: 'How are large comparisons handled?',
+        answer: 'Each local UTF-8 file can be up to 1 MiB, and automatic comparison runs up to 150,000 combined characters (UTF-16 code units). When a comparison exceeds 1,000 logical rows, the preview paginates into 1,000-row pages while keeping full statistics and complete Copy Diff output.',
+      },
     ],
     relatedLinks: [
       { label: 'JSON Formatter & Validator', href: '/tools/text/json-formatter', description: 'Beautify minified JSON before comparing payloads in the diff checker.' },
@@ -511,7 +516,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     metaTitle: 'Text Diff Checker – Compare Text & Code',
     metaDescription:
-      "Compare two texts or code snippets online. Identify added, removed and changed content with ToolBox's free text diff checker.",
+      'Compare pasted text or local UTF-8 text and code files in your browser. View line-numbered Split or Unified diffs with Ignore Case, Ignore Whitespace, and Copy Diff.',
   },
   {
     id: 'slug-generator',
@@ -728,7 +733,7 @@ export const TOOLS: ToolDefinition[] = [
         items: [
           {
             heading: 'Quick Dimension Presets & Aspect Ratio Modes',
-            body: 'When applying a preset like 1080 × 1080 px or 1920 × 1080 px to a photo with a different aspect ratio, Fit Inside scales proportionally without stretching or cropping; Center Crop outputs exact preset pixels by trimming edges; and Stretch forces exact dimensions by unlocking aspect ratio.',
+            body: 'When applying a preset like 1080 × 1080 px or 1920 × 1080 px to a photo with a different aspect ratio, Fit Inside scales proportionally without stretching or cropping (for example, a 400 × 300 px photo resized with the 100 × 100 px preset in Fit Inside mode outputs 100 × 75 px); Center Crop outputs exact preset pixels by trimming edges; and Stretch forces exact dimensions by unlocking aspect ratio.',
           },
           {
             heading: 'Pixel Dimensions vs. File Size (KB / MB)',
@@ -784,7 +789,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     metaTitle: 'Resize Image in Pixels – Free Online Tool',
     metaDescription:
-      "Resize images online to your preferred pixel dimensions. Adjust image width and height with ToolBox's free online image resizer.",
+      'Resize images in pixels online in your browser. Set custom width and height, use presets (100×100 to 1920×1080 px), or scale with Fit Inside, Center Crop, or Stretch.',
   },
   {
     id: 'jpg-to-png',
@@ -1236,7 +1241,7 @@ export const TOOLS: ToolDefinition[] = [
     ],
     metaTitle: 'Compress PDF Online – Free PDF Size Reducer',
     metaDescription:
-      "Optimize PDF files online with ToolBox's free PDF compressor. Reduce file size where possible for easier sharing, uploading and storage.",
+      'Compress PDFs locally in your browser without uploading files. Choose lossless Structure Optimization or free Balanced and Compact modes for scanned PDFs.',
   },
   {
     id: 'pdf-merger',

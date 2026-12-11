@@ -7,6 +7,9 @@ import {
   TextDiffChecker,
   buildLineDiffRows,
   formatDiffForCopy,
+  readValidatedTextFile,
+  MAX_DIFF_FILE_SIZE_BYTES,
+  MAX_RENDERED_DIFF_ROWS,
 } from '@/components/tools/text/TextDiffChecker';
 import { ImageResizer } from '@/components/tools/image/ImageResizer';
 import { PdfCompressor, optimizePdfStructure } from '@/components/tools/pdf/PdfCompressor';
@@ -56,6 +59,55 @@ describe('PHASE 4: SEARCH-INTENT TOOL IMPROVEMENTS & REGRESSION SUITE', () => {
 
       fireEvent.change(limitInput, { target: { value: '0' } });
       expect(screen.getByRole('alert')).toHaveTextContent(/between 1 and 10,000,000/i);
+    });
+
+    it('tracks empty, remaining, exact limit reached, exceeded, and clear custom limit states for limit 100', () => {
+      render(<CharacterCounter />);
+      const textarea = screen.getByLabelText('Character counter input') as HTMLTextAreaElement;
+      const limitInput = screen.getByLabelText('Custom character limit') as HTMLInputElement;
+
+      fireEvent.change(limitInput, { target: { value: '100' } });
+      expect(screen.getByText('100 characters remaining')).toBeInTheDocument();
+
+      fireEvent.change(textarea, { target: { value: 'a'.repeat(80) } });
+      expect(screen.getByText('20 characters remaining')).toBeInTheDocument();
+
+      fireEvent.change(textarea, { target: { value: 'a'.repeat(100) } });
+      expect(screen.getByText('Limit reached (0 characters remaining)')).toBeInTheDocument();
+
+      fireEvent.change(textarea, { target: { value: 'a'.repeat(120) } });
+      expect(screen.getByText('Limit exceeded by 20 characters')).toBeInTheDocument();
+      expect(textarea.value.length).toBe(120);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear custom limit' }));
+      expect(limitInput.value).toBe('');
+      expect(screen.queryByText(/Limit exceeded/i)).not.toBeInTheDocument();
+    });
+
+    it('handles Unicode scripts, diacritics, emojis, flags, and whitespace types consistently', () => {
+      expect(countGraphemes('👍🏽')).toBe(1);
+      expect([... '👍🏽'].length).toBe(2);
+      expect(countGraphemes('🇮🇳')).toBe(1);
+      expect([... '🇮🇳'].length).toBe(2);
+      expect(countGraphemes('مَرْحَبًا')).toBe(5);
+      expect(countGraphemes('తెలుగు')).toBe(3);
+
+      render(<CharacterCounter />);
+      const textarea = screen.getByLabelText('Character counter input') as HTMLTextAreaElement;
+      // Spaces, tabs, newlines, and non-breaking spaces are all excluded from No Spaces
+      fireEvent.change(textarea, { target: { value: 'a b\tc\nd\u00A0e' } });
+      expect(screen.getByText('9')).toBeInTheDocument(); // 5 letters + 4 whitespace chars
+    });
+
+    it('falls back cleanly when Intl.Segmenter is unavailable', () => {
+      const origSegmenter = Intl.Segmenter;
+      vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined });
+      try {
+        expect(countGraphemes('👨‍👩‍👧‍👦')).toBe(7); // Falls back to code points
+        expect(countSentences('First sentence. Second sentence!')).toBe(2);
+      } finally {
+        vi.stubGlobal('Intl', { ...Intl, Segmenter: origSegmenter });
+      }
     });
   });
 
@@ -109,6 +161,194 @@ describe('PHASE 4: SEARCH-INTENT TOOL IMPROVEMENTS & REGRESSION SUITE', () => {
       const huge = 'a'.repeat(150001);
       fireEvent.change(origInput, { target: { value: huge } });
       expect(screen.getByRole('alert')).toHaveTextContent(/150,000 characters/i);
+    });
+
+    it('validates UTF-8 text files, empty files, Unicode/BOM, and rejects oversized, binary, and invalid UTF-8 files', async () => {
+      const utf8File = new File(['مرحبا\nతెలుగు\n👨‍👩‍👧‍👦\t  '], 'notes.txt', { type: 'text/plain' });
+      expect(await readValidatedTextFile(utf8File)).toBe('مرحبا\nతెలుగు\n👨‍👩‍👧‍👦\t  ');
+
+      const emptyFile = new File([], 'empty.log', { type: 'text/plain' });
+      expect(await readValidatedTextFile(emptyFile)).toBe('');
+
+      const bomBytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x62, 0x63]);
+      const bomFile = new File([bomBytes], 'bom.txt', { type: 'text/plain' });
+      expect(await readValidatedTextFile(bomFile)).toBe('abc');
+
+      const oversized = new File(['x'], 'big.txt', { type: 'text/plain' });
+      Object.defineProperty(oversized, 'size', { value: MAX_DIFF_FILE_SIZE_BYTES + 1 });
+      await expect(readValidatedTextFile(oversized)).rejects.toThrow(/1 MiB/i);
+
+      const pdfFile = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], 'fake.txt', { type: 'text/plain' });
+      await expect(readValidatedTextFile(pdfFile)).rejects.toThrow(/binary/i);
+
+      const badUtf8 = new File([new Uint8Array([0xff, 0xfe, 0x80])], 'bad.txt', { type: 'text/plain' });
+      await expect(readValidatedTextFile(badUtf8)).rejects.toThrow(/UTF-8/i);
+    });
+
+    it('imports original and modified files independently, marks edits, and guards against stale async reads', async () => {
+      render(<TextDiffChecker />);
+      const origInput = screen.getByLabelText('Original text input') as HTMLTextAreaElement;
+      const modInput = screen.getByLabelText('Modified text input') as HTMLTextAreaElement;
+      const origFileEl = screen.getByLabelText('Original text file input') as HTMLInputElement;
+      const modFileEl = screen.getByLabelText('Modified text file input') as HTMLInputElement;
+
+      const f1 = new File(['alpha\nbeta'], 'a.txt', { type: 'text/plain' });
+      const f2 = new File(['alpha\ngamma'], 'b.txt', { type: 'text/plain' });
+
+      fireEvent.change(origFileEl, { target: { files: [f1] } });
+      fireEvent.change(modFileEl, { target: { files: [f2] } });
+
+      await waitFor(() => {
+        expect(origInput.value).toBe('alpha\nbeta');
+        expect(modInput.value).toBe('alpha\ngamma');
+      });
+      expect(screen.getByText('File: a.txt')).toBeInTheDocument();
+      expect(screen.getByText('File: b.txt')).toBeInTheDocument();
+
+      // Editing imported text marks 'Edited since import'
+      fireEvent.change(origInput, { target: { value: 'alpha\ndelta' } });
+      expect(screen.getByText('Edited since import')).toBeInTheDocument();
+
+      // Stale async read protection: slow read resolves after newer manual edit
+      let resolveSlow!: (buf: ArrayBuffer) => void;
+      const slowFile = new File(['slow'], 'slow.txt', { type: 'text/plain' });
+      Object.defineProperty(slowFile, 'arrayBuffer', {
+        value: () => new Promise<ArrayBuffer>((res) => { resolveSlow = res; }),
+      });
+      fireEvent.change(origFileEl, { target: { files: [slowFile] } });
+      fireEvent.change(origInput, { target: { value: 'newer-manual-text' } });
+      resolveSlow(new TextEncoder().encode('stale-file-text').buffer);
+      await waitFor(() => {
+        expect(origInput.value).toBe('newer-manual-text');
+      });
+    });
+
+    it('protects against File A->File B race, Clear during read, invalid newer file, read failure, unmount, and 150k boundary', async () => {
+      const { unmount } = render(<TextDiffChecker />);
+      const origInput = screen.getByLabelText('Original text input') as HTMLTextAreaElement;
+      const modInput = screen.getByLabelText('Modified text input') as HTMLTextAreaElement;
+      const origFileEl = screen.getByLabelText('Original text file input') as HTMLInputElement;
+
+      // 1. File A slow read vs File B fast read -> B wins
+      let resA!: (b: ArrayBuffer) => void;
+      const fileA = new File(['A'], 'a.txt', { type: 'text/plain' });
+      Object.defineProperty(fileA, 'arrayBuffer', { value: () => new Promise<ArrayBuffer>((r) => { resA = r; }) });
+      const fileB = new File(['file-B-content'], 'b.txt', { type: 'text/plain' });
+
+      fireEvent.change(origFileEl, { target: { files: [fileA] } });
+      fireEvent.change(origFileEl, { target: { files: [fileB] } });
+      await waitFor(() => expect(origInput.value).toBe('file-B-content'));
+      resA(new TextEncoder().encode('stale-A').buffer);
+      await waitFor(() => expect(origInput.value).toBe('file-B-content'));
+
+      // 2. Clear during pending read
+      let resC!: (b: ArrayBuffer) => void;
+      const fileC = new File(['C'], 'c.txt', { type: 'text/plain' });
+      Object.defineProperty(fileC, 'arrayBuffer', { value: () => new Promise<ArrayBuffer>((r) => { resC = r; }) });
+      fireEvent.change(origFileEl, { target: { files: [fileC] } });
+      fireEvent.click(screen.getByRole('button', { name: 'Clear both texts' }));
+      resC(new TextEncoder().encode('stale-C').buffer);
+      await waitFor(() => expect(origInput.value).toBe(''));
+
+      // 3. Simulated read failure preserves valid existing text
+      fireEvent.change(origInput, { target: { value: 'valid-kept' } });
+      const failFile = new File(['x'], 'fail.txt', { type: 'text/plain' });
+      Object.defineProperty(failFile, 'arrayBuffer', { value: () => Promise.reject(new Error('Disk read error')) });
+      fireEvent.change(origFileEl, { target: { files: [failFile] } });
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/Failed to read/i));
+      expect(origInput.value).toBe('valid-kept');
+
+      // 4. Exact 150,000 boundary runs; 150,001 pauses
+      fireEvent.change(origInput, { target: { value: 'a'.repeat(75000) } });
+      fireEvent.change(modInput, { target: { value: 'a'.repeat(75000) } });
+      expect(screen.getByText('1 Unchanged')).toBeInTheDocument();
+      fireEvent.change(modInput, { target: { value: 'a'.repeat(75001) } });
+      expect(screen.getByText(/Combined input exceeds 150,000 characters/i)).toBeInTheDocument();
+
+      // 5. Unmount during pending read causes no crash
+      let resU!: (b: ArrayBuffer) => void;
+      const fileU = new File(['U'], 'u.txt', { type: 'text/plain' });
+      Object.defineProperty(fileU, 'arrayBuffer', { value: () => new Promise<ArrayBuffer>((r) => { resU = r; }) });
+      fireEvent.change(origFileEl, { target: { files: [fileU] } });
+      unmount();
+      resU(new TextEncoder().encode('after-unmount').buffer);
+    });
+
+    it('bounds rendered diff rows to MAX_RENDERED_DIFF_ROWS and paginates accurately', () => {
+      expect(MAX_RENDERED_DIFF_ROWS).toBe(1000);
+      const { unmount } = render(<TextDiffChecker />);
+      const origInput = screen.getByLabelText('Original text input');
+      const modInput = screen.getByLabelText('Modified text input');
+
+      // 1. 999 logical rows -> no pagination
+      const text999 = Array.from({ length: 999 }, (_, i) => `row-${i + 1}`).join('\n');
+      fireEvent.change(origInput, { target: { value: text999 } });
+      fireEvent.change(modInput, { target: { value: text999 } });
+      expect(screen.queryByRole('region', { name: 'Comparison preview pagination' })).not.toBeInTheDocument();
+
+      // 2. 1,000 logical rows -> no pagination
+      const text1000 = Array.from({ length: 1000 }, (_, i) => `row-${i + 1}`).join('\n');
+      fireEvent.change(origInput, { target: { value: text1000 } });
+      fireEvent.change(modInput, { target: { value: text1000 } });
+      expect(screen.queryByRole('region', { name: 'Comparison preview pagination' })).not.toBeInTheDocument();
+
+      // 3. 1,001 logical rows -> 2 pages (1-1000, then 1001-1001)
+      const text1001 = Array.from({ length: 1001 }, (_, i) => `row-${i + 1}`).join('\n');
+      fireEvent.change(origInput, { target: { value: text1001 } });
+      fireEvent.change(modInput, { target: { value: text1001 } });
+      const pagination = screen.getByRole('region', { name: 'Comparison preview pagination' });
+      expect(screen.getByText('Showing rows 1–1,000 of 1,001')).toBeInTheDocument();
+      expect(pagination).toHaveTextContent('Page 1 of 2');
+      const prevBtn = screen.getByRole('button', { name: 'Previous diff page' });
+      const nextBtn = screen.getByRole('button', { name: 'Next diff page' });
+      expect(prevBtn).toBeDisabled();
+      expect(nextBtn).toBeEnabled();
+
+      fireEvent.click(nextBtn);
+      expect(screen.getByText('Showing rows 1,001–1,001 of 1,001')).toBeInTheDocument();
+      expect(pagination).toHaveTextContent('Page 2 of 2');
+      expect(prevBtn).toBeEnabled();
+      expect(nextBtn).toBeDisabled();
+
+      // 4. Multi-page fixture (2,500 lines with change on line 2,499) preserves full stats & Copy Diff
+      const writeTextMock = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: writeTextMock },
+        configurable: true,
+      });
+
+      const orig2500 = Array.from({ length: 2500 }, (_, i) => `line-${i + 1}`).join('\n');
+      const mod2500Arr = Array.from({ length: 2500 }, (_, i) => (i === 2498 ? 'line-2499-edited' : `line-${i + 1}`));
+      const mod2500 = mod2500Arr.join('\n');
+      fireEvent.change(origInput, { target: { value: orig2500 } });
+      fireEvent.change(modInput, { target: { value: mod2500 } });
+
+      // Reset to page 1 on edit
+      expect(screen.getByRole('region', { name: 'Comparison preview pagination' })).toHaveTextContent('Page 1 of 3');
+      // Full statistics preserved across all pages
+      expect(screen.getByText('+1 Additions')).toBeInTheDocument();
+      expect(screen.getByText('-1 Deletions')).toBeInTheDocument();
+
+      // Copy Diff includes change beyond page 1 (line 2499)
+      fireEvent.click(screen.getByRole('button', { name: 'Copy comparison results' }));
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+      const copied = writeTextMock.mock.calls[0][0] as string;
+      expect(copied).toContain('- line-2499');
+      expect(copied).toContain('+ line-2499-edited');
+
+      // Navigate to page 2, then toggle Unified View -> resets to page 1 and still paginates
+      fireEvent.click(screen.getByRole('button', { name: 'Next diff page' }));
+      expect(screen.getByRole('region', { name: 'Comparison preview pagination' })).toHaveTextContent('Page 2 of 3');
+      fireEvent.click(screen.getByRole('button', { name: 'Unified View' }));
+      expect(screen.getByRole('region', { name: 'Comparison preview pagination' })).toHaveTextContent('Page 1 of 3');
+
+      // Navigate to page 2, then toggle Ignore Case -> resets to page 1
+      fireEvent.click(screen.getByRole('button', { name: 'Next diff page' }));
+      expect(screen.getByRole('region', { name: 'Comparison preview pagination' })).toHaveTextContent('Page 2 of 3');
+      fireEvent.click(screen.getByLabelText(/Ignore Case/i));
+      expect(screen.getByRole('region', { name: 'Comparison preview pagination' })).toHaveTextContent('Page 1 of 3');
+
+      unmount();
     });
   });
 

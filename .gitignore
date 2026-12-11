@@ -57,3 +57,29 @@ technical_crawl_audit.csv
 metadata_audit.csv
 performance_comparison.csv
 internal_link_audit.csv
+
+# Private SEO audits, exports and research artifacts
+/docs/seo/private/
+/adsense_readiness_audit.md
+/backlink_prospects.csv
+/competitor_analysis.csv
+/competitor_feature_matrix.csv
+/content_gap_opportunities.csv
+/keyword_gap_analysis.csv
+/organic_growth_90_day_plan.md
+/outreach_templates.md
+
+# Legacy internal SEO research databases
+/BACKLINK_OPPORTUNITIES.csv
+/KEYWORD_MASTER_DATABASE.csv
+/KEYWORD_TO_URL_MAPPING.csv
+/NEW_KEYWORD_OPPORTUNITIES.csv
+
+# Local browser testing artifacts
+/test-results/
+/playwright-report/
+/debug.log
+
+# Generated PDF.js worker assets (synced on postinstall/prebuild)
+/public/workers/pdf.worker.min.mjs
+/public/workers/pdf.worker.LICENSE.txt
