@@ -1,15 +1,28 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useSyncExternalStore } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Clock, Cake, Compass, AlertCircle, HelpCircle } from 'lucide-react';
 
+const emptySubscribe = () => () => {};
+
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function AgeCalculator() {
   const [birthDate, setBirthDate] = useState<string>('1998-05-15');
-  const [targetDate, setTargetDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+  const [targetDateOverride, setTargetDateOverride] = useState<string | null>(null);
+  const clientToday = useSyncExternalStore(
+    emptySubscribe,
+    () => formatLocalDate(new Date()),
+    () => ''
   );
+  const targetDate = targetDateOverride ?? clientToday;
 
   const getZodiacSign = (day: number, month: number): string => {
     // month is 1-based
@@ -26,8 +39,11 @@ export function AgeCalculator() {
   };
 
   const calculation = useMemo(() => {
+    if (!targetDate && targetDateOverride === null) {
+      return { error: null, stats: null, isInitializing: true };
+    }
     if (!birthDate || !targetDate) {
-      return { error: 'Please enter both dates.', stats: null };
+      return { error: 'Please enter both dates.', stats: null, isInitializing: false };
     }
 
     const birth = new Date(birthDate + 'T00:00:00');
@@ -115,10 +131,11 @@ export function AgeCalculator() {
         zodiac,
         isLeapBirth,
       },
+      isInitializing: false,
     };
-  }, [birthDate, targetDate]);
+  }, [birthDate, targetDate, targetDateOverride]);
 
-  const { error, stats } = calculation;
+  const { error, stats, isInitializing } = calculation;
 
   return (
     <div className="space-y-6">
@@ -146,10 +163,15 @@ export function AgeCalculator() {
                 id="target-date"
                 type="date"
                 value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
+                onChange={(e) => setTargetDateOverride(e.target.value)}
               />
             </div>
           </div>
+          {isInitializing && (
+            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 border border-slate-200">
+              Initializing calculator for your local date...
+            </div>
+          )}
           {error && (
             <div className="flex items-center gap-2 rounded-lg bg-red-50 p-3 text-xs text-red-700 border border-red-200">
               <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />

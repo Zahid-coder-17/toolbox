@@ -39,10 +39,17 @@ describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
       expect(screen.queryByLabelText(/advertisement/i)).not.toBeInTheDocument();
     });
 
-    it('renders with clear visual separation and reserved dimensions when IDs are configured', () => {
-      // Temporarily mock environment variable
-      const originalEnv = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID;
+    it('renders with clear visual separation and reserved dimensions when enabled, consented, and IDs are configured', () => {
+      const originalClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID;
+      const originalEnabled = process.env.NEXT_PUBLIC_ADSENSE_ENABLED;
       process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID = 'ca-pub-9999999999999999';
+      process.env.NEXT_PUBLIC_ADSENSE_ENABLED = 'true';
+      saveConsent({
+        ad_storage: 'granted',
+        ad_user_data: 'granted',
+        ad_personalization: 'granted',
+        analytics_storage: 'granted',
+      });
 
       try {
         render(
@@ -58,16 +65,17 @@ describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
         expect(aside.tagName).toBe('ASIDE');
         expect(screen.getByText(/ADVERTISEMENT/i)).toBeInTheDocument();
 
-        // Check for ins tag with adsbygoogle class
         const ins = aside.querySelector('ins.adsbygoogle');
         expect(ins).toBeInTheDocument();
         expect(ins).toHaveAttribute('data-ad-client', 'ca-pub-9999999999999999');
         expect(ins).toHaveAttribute('data-ad-slot', '1234567890');
-
-        // By default without personalization consent, data-npa is set to 1
-        expect(ins).toHaveAttribute('data-npa', '1');
       } finally {
-        process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID = originalEnv;
+        process.env.NEXT_PUBLIC_ADSENSE_CLIENT_ID = originalClient;
+        if (originalEnabled === undefined) {
+          delete process.env.NEXT_PUBLIC_ADSENSE_ENABLED;
+        } else {
+          process.env.NEXT_PUBLIC_ADSENSE_ENABLED = originalEnabled;
+        }
       }
     });
   });

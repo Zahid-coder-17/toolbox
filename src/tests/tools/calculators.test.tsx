@@ -1,6 +1,8 @@
 import React from 'react';
-import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AgeCalculator } from '@/components/tools/calculators/AgeCalculator';
 import { PercentageCalculator } from '@/components/tools/calculators/PercentageCalculator';
 import { EmiCalculator } from '@/components/tools/calculators/EmiCalculator';
@@ -50,6 +52,77 @@ describe('CALCULATOR TOOLS (4/4)', () => {
       // Error banner should render
       expect(screen.getByText(/Date of birth cannot be later than the target date/i)).toBeInTheDocument();
       expect(screen.queryByText(/primary age/i)).not.toBeInTheDocument();
+    });
+
+    it('hydrates deterministically without mismatch and uses local calendar date', async () => {
+      const ssr1 = renderToString(<AgeCalculator />);
+      const ssr2 = renderToString(<AgeCalculator />);
+      expect(ssr1).toBe(ssr2);
+      expect(ssr1).toContain('Initializing calculator for your local date...');
+      expect(ssr1).not.toContain('Please enter both dates.');
+
+      const container = document.createElement('div');
+      container.innerHTML = ssr1;
+      document.body.appendChild(container);
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      let root!: ReturnType<typeof hydrateRoot>;
+      await act(async () => {
+        root = hydrateRoot(container, <React.StrictMode><AgeCalculator /></React.StrictMode>);
+      });
+
+      expect(errSpy).not.toHaveBeenCalled();
+      const targetEl = container.querySelector('#target-date') as HTMLInputElement;
+      const now = new Date();
+      const expectedLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      expect(targetEl.value).toBe(expectedLocal);
+
+      errSpy.mockRestore();
+      await act(async () => { root.unmount(); });
+      container.remove();
+    });
+
+    it('verifies exact birthday, day before/after, same day, ordinary date, leap-day, month-end, and empty date', () => {
+      render(<AgeCalculator />);
+      const birthInput = screen.getByLabelText(/Date of Birth/i);
+      const targetInput = screen.getByLabelText(/Age as of Date/i);
+
+      // Exact birthday: 2000-12-13 -> 2026-12-13 = 26 years, 0 months, 0 days
+      fireEvent.change(birthInput, { target: { value: '2000-12-13' } });
+      fireEvent.change(targetInput, { target: { value: '2026-12-13' } });
+      expect(screen.getByText('0 months, 0 days')).toBeInTheDocument();
+      expect(screen.getByText('Today! 🎉')).toBeInTheDocument();
+
+      // Day before birthday: 2026-12-12 = 25 years
+      fireEvent.change(targetInput, { target: { value: '2026-12-12' } });
+      expect(screen.getByText(/11 months, 29 days/i)).toBeInTheDocument();
+
+      // Day after birthday: 2026-12-14 = 26 years, 0 months, 1 days
+      fireEvent.change(targetInput, { target: { value: '2026-12-14' } });
+      expect(screen.getByText('0 months, 1 days')).toBeInTheDocument();
+
+      // Same-day dates: 2026-12-13 -> 2026-12-13
+      fireEvent.change(birthInput, { target: { value: '2026-12-13' } });
+      fireEvent.change(targetInput, { target: { value: '2026-12-13' } });
+      expect(screen.getByText('0 months, 0 days')).toBeInTheDocument();
+
+      // Ordinary date: 2000-01-15 -> 2026-03-20 = 26 years, 2 months, 5 days
+      fireEvent.change(birthInput, { target: { value: '2000-01-15' } });
+      fireEvent.change(targetInput, { target: { value: '2026-03-20' } });
+      expect(screen.getByText('2 months, 5 days')).toBeInTheDocument();
+
+      // Leap day: 2000-02-29 -> 2024-02-29 = 24 years, 0 months, 0 days
+      fireEvent.change(birthInput, { target: { value: '2000-02-29' } });
+      fireEvent.change(targetInput, { target: { value: '2024-02-29' } });
+      expect(screen.getByText('0 months, 0 days')).toBeInTheDocument();
+
+      // Leap day in common year: 2000-02-29 -> 2025-02-28 (common year next birthday Mar 1 -> 1 day)
+      fireEvent.change(targetInput, { target: { value: '2025-02-28' } });
+      expect(screen.getByText('1 days')).toBeInTheDocument();
+
+      // Empty date does not crash and displays validation message
+      fireEvent.change(targetInput, { target: { value: '' } });
+      expect(screen.getByText(/Please enter both dates/i)).toBeInTheDocument();
     });
   });
 
