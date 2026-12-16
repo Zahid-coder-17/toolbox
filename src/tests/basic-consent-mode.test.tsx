@@ -218,4 +218,83 @@ describe('PL-8.3A: BASIC CONSENT MODE SUITE', () => {
       value: origLoc,
     });
   });
+
+  it('7. CUI-01..CUI-08: renders advertising-disabled wording, non-interactive ad status, and persists denied ad signals', () => {
+    delete process.env.NEXT_PUBLIC_ADSENSE_ENABLED;
+    render(<ConsentManager />);
+
+    expect(screen.getByText(/Advertising is currently disabled on ToolBox\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/support our free services via Google AdSense/i)).not.toBeInTheDocument();
+
+    // CUI-05: Accept Analytics
+    fireEvent.click(screen.getByRole('button', { name: 'Accept Analytics' }));
+    expect(getStoredConsent()).toMatchObject({
+      analytics_storage: 'granted',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied',
+    });
+
+    // CUI-03, CUI-04, CUI-07, CUI-08: Customize Options when advertising is disabled
+    localStorage.clear();
+    render(<ConsentManager />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Customize Options/i })[0]);
+    expect(screen.getByText('Advertising (Currently Disabled)')).toBeInTheDocument();
+    expect(screen.getByText('Advertising is not currently active on ToolBox.')).toBeInTheDocument();
+    expect(screen.getByText('Disabled')).toBeInTheDocument();
+    // Only 1 checkbox (Analytics), no interactive advertising checkbox
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+
+    // Save with analytics enabled
+    fireEvent.click(screen.getByRole('button', { name: 'Save Preferences' }));
+    expect(getStoredConsent()).toMatchObject({
+      analytics_storage: 'granted',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied',
+    });
+
+    // Save with analytics disabled
+    localStorage.clear();
+    render(<ConsentManager />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Customize Options/i })[0]);
+    const analyticsCheckbox = screen.getAllByRole('checkbox')[0] as HTMLInputElement;
+    if (analyticsCheckbox.checked) fireEvent.click(analyticsCheckbox);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save Preferences' })[0]);
+    expect(getStoredConsent()).toMatchObject({
+      analytics_storage: 'denied',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied',
+    });
+  });
+
+  it('8. CUI-09..CUI-11 & CUI-18: preserves existing stored consent without rewriting and preserves AdSense UI when mocked enabled', () => {
+    // CUI-11: Existing stored ad_storage='granted' is NOT silently rewritten on load
+    saveConsent({
+      ad_storage: 'granted',
+      ad_user_data: 'granted',
+      ad_personalization: 'granted',
+      analytics_storage: 'granted',
+    });
+    const before = localStorage.getItem(CONSENT_STORAGE_KEY);
+    render(<ConsentManager />);
+    expect(screen.queryByRole('region', { name: 'Cookie & Privacy Consent' })).not.toBeInTheDocument();
+    expect(localStorage.getItem(CONSENT_STORAGE_KEY)).toBe(before);
+
+    // CUI-18: Mocked advertising-enabled configuration preserves AdSense controls
+    localStorage.clear();
+    const origAd = process.env.NEXT_PUBLIC_ADSENSE_ENABLED;
+    process.env.NEXT_PUBLIC_ADSENSE_ENABLED = 'true';
+    try {
+      render(<ConsentManager />);
+      expect(screen.getByRole('button', { name: 'Accept All' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Customize Options/i }));
+      expect(screen.getByText('Personalized Advertising (Google AdSense)')).toBeInTheDocument();
+      expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    } finally {
+      if (origAd === undefined) delete process.env.NEXT_PUBLIC_ADSENSE_ENABLED;
+      else process.env.NEXT_PUBLIC_ADSENSE_ENABLED = origAd;
+    }
+  });
 });

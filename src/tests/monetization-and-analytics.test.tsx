@@ -109,7 +109,7 @@ describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
     it('renders consent banner when no previous choice is recorded', () => {
       render(<ConsentManager />);
       expect(screen.getByRole('region', { name: /cookie & privacy consent/i })).toBeInTheDocument();
-      expect(screen.getByText(/Accept All/i)).toBeInTheDocument();
+      expect(screen.getByText(/Accept Analytics/i)).toBeInTheDocument();
       expect(screen.getByText(/Reject Non-Essential/i)).toBeInTheDocument();
       expect(screen.getByText(/Customize Options/i)).toBeInTheDocument();
     });
@@ -134,7 +134,7 @@ describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
       fireEvent.click(customizeBtn);
 
       expect(screen.getByText(/Performance & Analytics \(GA4\)/i)).toBeInTheDocument();
-      expect(screen.getByText(/Personalized Advertising \(Google AdSense\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Advertising \(Currently Disabled\)/i)).toBeInTheDocument();
 
       const saveBtn = screen.getByRole('button', { name: /save preferences/i });
       fireEvent.click(saveBtn);

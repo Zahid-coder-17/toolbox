@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { isAdSenseEnabled } from '@/components/ads/AdSense';
 import { Cookie, Settings2 } from 'lucide-react';
 import {
   CONSENT_CHANGED_EVENT,
@@ -102,6 +103,7 @@ export function openConsentPreferences() {
 }
 
 export function ConsentManager() {
+  const adsEnabled = isAdSenseEnabled();
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
@@ -143,9 +145,9 @@ export function ConsentManager() {
     e?.preventDefault();
     e?.stopPropagation();
     const res = saveConsent({
-      ad_storage: 'granted',
-      ad_user_data: 'granted',
-      ad_personalization: 'granted',
+      ad_storage: adsEnabled ? 'granted' : 'denied',
+      ad_user_data: adsEnabled ? 'granted' : 'denied',
+      ad_personalization: adsEnabled ? 'granted' : 'denied',
       analytics_storage: 'granted',
     });
     if (!res.ok) {
@@ -178,10 +180,11 @@ export function ConsentManager() {
   const handleSaveCustom = (e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
+    const grantAds = adsEnabled && allowAds;
     const res = saveConsent({
-      ad_storage: allowAds ? 'granted' : 'denied',
-      ad_user_data: allowAds ? 'granted' : 'denied',
-      ad_personalization: allowAds ? 'granted' : 'denied',
+      ad_storage: grantAds ? 'granted' : 'denied',
+      ad_user_data: grantAds ? 'granted' : 'denied',
+      ad_personalization: grantAds ? 'granted' : 'denied',
       analytics_storage: allowAnalytics ? 'granted' : 'denied',
     });
     if (!res.ok) {
@@ -214,7 +217,15 @@ export function ConsentManager() {
               Privacy &amp; Cookie Preferences
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              We respect your privacy. All 24 tools process your documents and data <strong>locally in your browser</strong> without server uploads. We use minimal cookies to analyze platform traffic and support our free services via Google AdSense under Google Consent Mode v2.
+              {adsEnabled ? (
+                <>
+                  We respect your privacy. ToolBox processes supported files and tool inputs <strong>locally in your browser</strong>. We use minimal cookies to analyze platform traffic and support our free services via Google AdSense under Google Consent Mode v2.
+                </>
+              ) : (
+                <>
+                  We respect your privacy. ToolBox processes supported files and tool inputs <strong>locally in your browser</strong>. Optional Google Analytics 4 helps us understand website usage and improve our tools, and is activated only with your consent. Advertising is currently disabled on ToolBox.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -251,19 +262,31 @@ export function ConsentManager() {
 
             {/* Advertising */}
             <div className="flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-800">Personalized Advertising (Google AdSense)</span>
-                <p className="text-slate-500">Allows Google to show relevant advertising. When off, non-personalized ads are shown.</p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowAds}
-                  onChange={(e) => setAllowAds(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600" />
-              </label>
+              {adsEnabled ? (
+                <>
+                  <div>
+                    <span className="font-bold text-slate-800">Personalized Advertising (Google AdSense)</span>
+                    <p className="text-slate-500">Allows Google to show relevant advertising. When off, non-personalized ads are shown.</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allowAds}
+                      onChange={(e) => setAllowAds(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600" />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <span className="font-bold text-slate-800">Advertising (Currently Disabled)</span>
+                    <p className="text-slate-500">Advertising is not currently active on ToolBox.</p>
+                  </div>
+                  <span className="font-semibold text-slate-400">Disabled</span>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -295,7 +318,7 @@ export function ConsentManager() {
                   Reject Non-Essential
                 </Button>
                 <Button type="button" size="sm" onClick={handleAcceptAll} className="cursor-pointer">
-                  Accept All
+                  {adsEnabled ? 'Accept All' : 'Accept Analytics'}
                 </Button>
               </>
             )}
