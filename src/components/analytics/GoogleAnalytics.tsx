@@ -71,8 +71,10 @@ export function GoogleAnalyticsScript() {
 
     if (typeof window.gtag !== 'function') {
       window.dataLayer = window.dataLayer || [];
-      window.gtag = function gtag(...args: unknown[]) {
-        window.dataLayer!.push(args);
+      window.gtag = function gtag(..._args: unknown[]) {
+        void _args;
+        // eslint-disable-next-line prefer-rest-params -- Google gtag.js requires genuine [object Arguments] tuples in dataLayer
+        window.dataLayer!.push(arguments);
       };
       window.gtag('consent', 'default', {
         ad_storage: 'denied',
