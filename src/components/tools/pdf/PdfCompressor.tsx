@@ -7,6 +7,12 @@ import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
 import {
+  beginTrackedOperation,
+  cancelTrackedOperation,
+  completeTrackedOperation,
+  failTrackedOperation,
+} from '@/lib/analytics';
+import {
   Download,
   Trash2,
   ArrowRight,
@@ -102,6 +108,10 @@ export function PdfCompressor() {
     setError(null);
     setStatusNote(null);
     setOutputBlob(null);
+    const op = beginTrackedOperation('pdf-compressor', 'compress', {
+      input_format: 'pdf',
+      fileSizeBytes: file.size,
+    });
 
     try {
       const buffer = await file.arrayBuffer();
@@ -112,7 +122,9 @@ export function PdfCompressor() {
       setStatusNote(
         'Structure optimization complete. Text, vector graphics, links, and page dimensions were preserved.'
       );
+      completeTrackedOperation(op, { output_format: 'pdf', fileSizeBytes: blob.size });
     } catch (err) {
+      failTrackedOperation(op, 'processing_failed');
       setError(err instanceof Error ? err.message : 'Failed to process PDF.');
     } finally {
       setIsProcessing(false);
@@ -126,6 +138,10 @@ export function PdfCompressor() {
     setStatusNote(null);
     setOutputBlob(null);
     setProgress({ current: 0, total: 0 });
+    const op = beginTrackedOperation('pdf-compressor', 'compress', {
+      input_format: 'pdf',
+      fileSizeBytes: file.size,
+    });
 
     try {
       const buffer = await file.arrayBuffer();
@@ -230,11 +246,19 @@ export function PdfCompressor() {
           setStatusNote(
             `Image-based compression complete (${profile === 'balanced' ? '1.5x / 75% JPEG' : '1.0x / 55% JPEG'}). Pages were rasterized to images.`
           );
+          completeTrackedOperation(op, { output_format: 'pdf', fileSizeBytes: blob.size });
+        } else {
+          cancelTrackedOperation(op);
         }
       } finally {
         await pdf.destroy();
       }
     } catch (err) {
+      if (cancelRequestedRef.current) {
+        cancelTrackedOperation(op);
+      } else {
+        failTrackedOperation(op, 'processing_failed');
+      }
       setError(err instanceof Error ? err.message : 'Rasterized PDF compression failed.');
     } finally {
       setIsProcessing(false);
@@ -261,12 +285,12 @@ export function PdfCompressor() {
   const handleDownloadOutput = () => {
     if (!outputBlob || !sourceFile) return;
     const baseName = sourceFile.name.replace(/\.pdf$/i, '');
-    downloadBlob(outputBlob, `${baseName}-optimized.pdf`);
+    downloadBlob(outputBlob, `${baseName}-optimized.pdf`, { toolId: 'pdf-compressor', outputFormat: 'pdf' });
   };
 
   const handleDownloadOriginal = () => {
     if (!sourceFile) return;
-    downloadBlob(sourceFile, sourceFile.name);
+    downloadBlob(sourceFile, sourceFile.name, { toolId: 'pdf-compressor', outputFormat: 'pdf' });
   };
 
   const handleReset = () => {

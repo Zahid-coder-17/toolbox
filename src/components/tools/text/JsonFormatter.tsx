@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { copyToClipboard, downloadText } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Copy, Trash2, Download, Check, AlertCircle, CheckCircle, Code2, Minimize, Sparkles, FolderTree } from 'lucide-react';
 
 export function JsonFormatter() {
@@ -30,24 +31,30 @@ export function JsonFormatter() {
 
   const formatJson = (spaces: number | '\t') => {
     if (!input.trim()) return;
+    const op = beginTrackedOperation('json-formatter', 'format', { input_format: 'json' });
     try {
       const parsed = JSON.parse(input);
       const formatted = JSON.stringify(parsed, null, spaces);
       setInput(formatted);
       setError(null);
+      completeTrackedOperation(op, { output_format: 'json' });
     } catch (err: unknown) {
+      failTrackedOperation(op, 'parse_failed');
       extractErrorDetails(err);
     }
   };
 
   const minifyJson = () => {
     if (!input.trim()) return;
+    const op = beginTrackedOperation('json-formatter', 'format', { input_format: 'json' });
     try {
       const parsed = JSON.parse(input);
       const minified = JSON.stringify(parsed);
       setInput(minified);
       setError(null);
+      completeTrackedOperation(op, { output_format: 'json' });
     } catch (err: unknown) {
+      failTrackedOperation(op, 'parse_failed');
       extractErrorDetails(err);
     }
   };
@@ -87,7 +94,7 @@ export function JsonFormatter() {
 
   const handleCopy = async () => {
     if (!input) return;
-    const ok = await copyToClipboard(input);
+    const ok = await copyToClipboard(input, 'json-formatter');
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -230,7 +237,7 @@ export function JsonFormatter() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => downloadText(input, 'formatted.json', 'application/json')}
+            onClick={() => downloadText(input, 'formatted.json', 'application/json', { toolId: 'json-formatter', outputFormat: 'json' })}
             disabled={!input}
             aria-label="Download JSON file"
           >

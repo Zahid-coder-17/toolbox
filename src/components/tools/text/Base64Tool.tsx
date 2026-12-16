@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
 import { copyToClipboard, downloadText, downloadBlob } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Copy, Trash2, Download, Check, AlertCircle, ArrowLeftRight, FileCode, Type } from 'lucide-react';
 
 export function Base64Tool() {
@@ -23,6 +24,7 @@ export function Base64Tool() {
   // UTF-8 safe Text to Base64
   const encodeText = () => {
     if (!textInput) return;
+    const op = beginTrackedOperation('base64-encoder-decoder', 'encode', { input_format: 'txt' });
     try {
       const bytes = new TextEncoder().encode(textInput);
       let binary = '';
@@ -32,7 +34,9 @@ export function Base64Tool() {
       const b64 = btoa(binary);
       setTextOutput(b64);
       setError(null);
+      completeTrackedOperation(op, { output_format: 'txt' });
     } catch (e: unknown) {
+      failTrackedOperation(op, 'encoding_failed');
       setError(e instanceof Error ? e.message : 'Encoding failed');
     }
   };
@@ -40,6 +44,7 @@ export function Base64Tool() {
   // UTF-8 safe Base64 to Text
   const decodeText = () => {
     if (!textInput) return;
+    const op = beginTrackedOperation('base64-encoder-decoder', 'decode', { input_format: 'txt' });
     try {
       const cleanInput = textInput.trim().replace(/\s/g, '');
       const binary = atob(cleanInput);
@@ -50,7 +55,9 @@ export function Base64Tool() {
       const decoded = new TextDecoder().decode(bytes);
       setTextOutput(decoded);
       setError(null);
+      completeTrackedOperation(op, { output_format: 'txt' });
     } catch {
+      failTrackedOperation(op, 'decode_failed');
       setError('Invalid Base64 string. Please verify the input characters.');
     }
   };
@@ -63,7 +70,7 @@ export function Base64Tool() {
 
   const handleCopy = async (val: string) => {
     if (!val) return;
-    const ok = await copyToClipboard(val);
+    const ok = await copyToClipboard(val, 'base64-encoder-decoder');
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -87,6 +94,7 @@ export function Base64Tool() {
 
   const decodeDataUriToFile = () => {
     if (!fileDataUri) return;
+    const op = beginTrackedOperation('base64-encoder-decoder', 'decode');
     try {
       const parts = fileDataUri.split(',');
       const meta = parts[0];
@@ -100,8 +108,10 @@ export function Base64Tool() {
         byteArrays[i] = byteCharacters.charCodeAt(i);
       }
       const blob = new Blob([byteArrays], { type: mime });
-      downloadBlob(blob, fileName || 'decoded-file.bin');
+      completeTrackedOperation(op, { output_format: 'bin', fileSizeBytes: blob.size });
+      downloadBlob(blob, fileName || 'decoded-file.bin', { toolId: 'base64-encoder-decoder', outputFormat: 'bin' });
     } catch {
+      failTrackedOperation(op, 'decode_failed');
       setError('Unable to decode Base64 file string.');
     }
   };
@@ -213,7 +223,7 @@ export function Base64Tool() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => downloadText(textOutput, 'base64-result.txt')}
+                    onClick={() => downloadText(textOutput, 'base64-result.txt', 'text/plain', { toolId: 'base64-encoder-decoder', outputFormat: 'txt' })}
                     disabled={!textOutput}
                   >
                     <Download className="h-3.5 w-3.5" />

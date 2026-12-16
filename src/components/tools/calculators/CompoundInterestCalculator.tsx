@@ -78,7 +78,7 @@ export function CompoundInterestCalculator() {
     calculations.yearlyData.forEach((row) => {
       csv += `${row.year},${row.deposits.toFixed(2)},${row.interestEarned.toFixed(2)},${row.totalInterest.toFixed(2)},${row.balance.toFixed(2)}\n`;
     });
-    downloadText(csv, 'compound-interest-schedule.csv', 'text/csv');
+    downloadText(csv, 'compound-interest-schedule.csv', 'text/csv', { toolId: 'compound-interest-calculator', outputFormat: 'csv' });
   };
 
   const depositPercent =

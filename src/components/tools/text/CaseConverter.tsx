@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { copyToClipboard, downloadText } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation } from '@/lib/analytics';
 import { Copy, Trash2, Download, Check, Sparkles } from 'lucide-react';
 
 export function CaseConverter() {
@@ -12,6 +13,7 @@ export function CaseConverter() {
 
   const convertCase = (type: string) => {
     if (!text) return;
+    const op = beginTrackedOperation('case-converter', 'convert', { input_format: 'txt' });
 
     let result = '';
     switch (type) {
@@ -103,11 +105,12 @@ export function CaseConverter() {
     }
 
     setText(result);
+    completeTrackedOperation(op, { output_format: 'txt' });
   };
 
   const handleCopy = async () => {
     if (!text) return;
-    const ok = await copyToClipboard(text);
+    const ok = await copyToClipboard(text, 'case-converter');
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -150,7 +153,7 @@ export function CaseConverter() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => downloadText(text, 'case-converted.txt')}
+                onClick={() => downloadText(text, 'case-converted.txt', 'text/plain', { toolId: 'case-converter', outputFormat: 'txt' })}
                 disabled={!text}
                 aria-label="Download converted text"
               >

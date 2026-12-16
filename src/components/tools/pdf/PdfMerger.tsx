@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Trash2, ArrowUp, ArrowDown, FileText, Layers, RefreshCw, AlertCircle } from 'lucide-react';
 
 interface PdfFileItem {
@@ -70,6 +71,7 @@ export function PdfMerger() {
     }
     setIsMerging(true);
     setError(null);
+    const op = beginTrackedOperation('pdf-merger', 'merge', { input_format: 'pdf' });
 
     try {
       const { PDFDocument } = await import('pdf-lib');
@@ -85,7 +87,9 @@ export function PdfMerger() {
       const mergedBytes = await mergedPdf.save({ useObjectStreams: true });
       const blob = new Blob([mergedBytes as unknown as BlobPart], { type: 'application/pdf' });
       setMergedBlob(blob);
+      completeTrackedOperation(op, { output_format: 'pdf', fileSizeBytes: blob.size });
     } catch (err) {
+      failTrackedOperation(op, 'processing_failed');
       setError('An error occurred during PDF merging: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setIsMerging(false);
@@ -94,7 +98,7 @@ export function PdfMerger() {
 
   const handleDownload = () => {
     if (!mergedBlob) return;
-    downloadBlob(mergedBlob, 'merged-document.pdf');
+    downloadBlob(mergedBlob, 'merged-document.pdf', { toolId: 'pdf-merger', outputFormat: 'pdf' });
   };
 
   const totalPages = items.reduce((sum, item) => sum + item.pageCount, 0);

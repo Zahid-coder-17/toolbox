@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { FileUpload } from '@/components/ui/file-upload';
 import { formatBytes, downloadBlob } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, RefreshCw, Trash2, ArrowRight, AlertCircle, Info } from 'lucide-react';
 
 export function ImageCompressor() {
@@ -64,6 +65,9 @@ export function ImageCompressor() {
 
   const compressImage = () => {
     if (!sourceUrl) return;
+    const op = beginTrackedOperation('image-compressor', 'compress', {
+      fileSizeBytes: sourceFile?.size,
+    });
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -77,6 +81,7 @@ export function ImageCompressor() {
         canvas.height = img.naturalHeight;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+          failTrackedOperation(op, 'processing_failed');
           setIsProcessing(false);
           return;
         }
@@ -98,7 +103,9 @@ export function ImageCompressor() {
               setCompressedBlob(blob);
               if (compressedUrl) URL.revokeObjectURL(compressedUrl);
               setCompressedUrl(URL.createObjectURL(blob));
+              completeTrackedOperation(op, { fileSizeBytes: blob.size });
             } else {
+              failTrackedOperation(op, 'encoding_failed');
               setError('Failed to compress image.');
             }
             setIsProcessing(false);
@@ -107,11 +114,13 @@ export function ImageCompressor() {
           outputFormat === 'image/png' ? undefined : q
         );
       } catch (err) {
+        failTrackedOperation(op, 'processing_failed');
         setError('Error during canvas compression: ' + (err instanceof Error ? err.message : 'Unknown error'));
         setIsProcessing(false);
       }
     };
     img.onerror = () => {
+      failTrackedOperation(op, 'decode_failed');
       setError('Failed to decode source image for compression.');
       setIsProcessing(false);
     };
@@ -129,7 +138,7 @@ export function ImageCompressor() {
     if (!compressedBlob || !sourceFile) return;
     const ext = outputFormat === 'image/jpeg' ? 'jpg' : outputFormat === 'image/webp' ? 'webp' : 'png';
     const baseName = sourceFile.name.replace(/\.[^/.]+$/, '');
-    downloadBlob(compressedBlob, `${baseName}-compressed.${ext}`);
+    downloadBlob(compressedBlob, `${baseName}-compressed.${ext}`, { toolId: 'image-compressor' });
   };
 
   const handleReset = () => {

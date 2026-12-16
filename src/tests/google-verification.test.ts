@@ -14,7 +14,7 @@ describe('Layout Metadata & Google Verification', () => {
 
   it('includes verification.google when GOOGLE_SITE_VERIFICATION is present', async () => {
     process.env.GOOGLE_SITE_VERIFICATION = 'abc_123_XYZ_test_verification_token';
-    const { metadata } = await import('@/app/layout');
+    const { metadata } = await import('@/app/(public)/layout');
     expect(metadata.verification).toBeDefined();
     expect(metadata.verification?.google).toBe('abc_123_XYZ_test_verification_token');
 
@@ -30,20 +30,20 @@ describe('Layout Metadata & Google Verification', () => {
 
   it('omits verification when GOOGLE_SITE_VERIFICATION is absent', async () => {
     delete process.env.GOOGLE_SITE_VERIFICATION;
-    const { metadata } = await import('@/app/layout');
+    const { metadata } = await import('@/app/(public)/layout');
     expect(metadata.verification).toBeUndefined();
   });
 
   it('omits verification when GOOGLE_SITE_VERIFICATION is empty or whitespace', async () => {
     process.env.GOOGLE_SITE_VERIFICATION = '   ';
-    const { metadata } = await import('@/app/layout');
+    const { metadata } = await import('@/app/(public)/layout');
     expect(metadata.verification).toBeUndefined();
   });
 
   it('extracts token when full HTML meta tag is supplied in GOOGLE_SITE_VERIFICATION', async () => {
     process.env.GOOGLE_SITE_VERIFICATION =
       '<meta name="google-site-verification" content="qf7HT7T3pytnY-zGWN3M0FPJDApE-jKAU8K5HDHcFJ0" />';
-    const { metadata } = await import('@/app/layout');
+    const { metadata } = await import('@/app/(public)/layout');
     expect(metadata.verification).toBeDefined();
     expect(metadata.verification?.google).toBe('qf7HT7T3pytnY-zGWN3M0FPJDApE-jKAU8K5HDHcFJ0');
   });

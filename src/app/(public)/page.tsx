@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { CATEGORIES, TOOLS } from '@/config/tools';
 import { ToolCard } from '@/components/ui/tool-card';
 import { AdSlot } from '@/components/ads/AdSense';
 import { generateWebsiteSchema, generateOrganizationSchema } from '@/lib/seo';
-import { trackToolSearch } from '@/lib/analytics';
 import { Search, Zap, Shield, Layers, Sparkles } from 'lucide-react';
 
 export default function HomePage() {
@@ -28,15 +27,6 @@ export default function HomePage() {
     }
     return list;
   }, [selectedCategory, searchQuery]);
-
-  useEffect(() => {
-    if (searchQuery.trim().length >= 2) {
-      const handler = setTimeout(() => {
-        trackToolSearch(searchQuery.trim(), filteredTools.length);
-      }, 500);
-      return () => clearTimeout(handler);
-    }
-  }, [searchQuery, filteredTools.length]);
 
   const websiteSchema = generateWebsiteSchema();
   const organizationSchema = generateOrganizationSchema();

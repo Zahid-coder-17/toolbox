@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
 import { copyToClipboard, downloadBlob } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Copy, Check, Globe, RefreshCw, AlertCircle, Trash2 } from 'lucide-react';
 
 interface FaviconSize {
@@ -50,6 +51,9 @@ export function FaviconGenerator() {
   const generateAllFavicons = async (file: File) => {
     setIsGenerating(true);
     setError(null);
+    const op = beginTrackedOperation('favicon-generator', 'generate', {
+      fileSizeBytes: file.size,
+    });
 
     // Clean up previous URLs
     favicons.forEach((f) => {
@@ -70,6 +74,7 @@ export function FaviconGenerator() {
     });
 
     if (!img.naturalWidth) {
+      failTrackedOperation(op, 'decode_failed');
       setIsGenerating(false);
       return;
     }
@@ -105,6 +110,11 @@ export function FaviconGenerator() {
     }
 
     setFavicons(generatedList);
+    if (generatedList.length > 0) {
+      completeTrackedOperation(op, { output_format: 'png' });
+    } else {
+      failTrackedOperation(op, 'encoding_failed');
+    }
     setIsGenerating(false);
   };
 
@@ -149,11 +159,11 @@ export function FaviconGenerator() {
     zip.file('site.webmanifest', webmanifest);
 
     const content = await zip.generateAsync({ type: 'blob' });
-    downloadBlob(content, 'favicon-package.zip');
+    downloadBlob(content, 'favicon-package.zip', { toolId: 'favicon-generator', outputFormat: 'zip' });
   };
 
   const handleCopyCode = async () => {
-    const ok = await copyToClipboard(htmlSnippet);
+    const ok = await copyToClipboard(htmlSnippet, 'favicon-generator');
     if (ok) {
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);

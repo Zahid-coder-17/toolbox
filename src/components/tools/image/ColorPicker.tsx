@@ -159,7 +159,7 @@ export function ColorPicker() {
   }, [color]);
 
   const handleCopy = async (val: string, key: string) => {
-    const ok = await copyToClipboard(val);
+    const ok = await copyToClipboard(val, 'color-picker');
     if (ok) {
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1500);

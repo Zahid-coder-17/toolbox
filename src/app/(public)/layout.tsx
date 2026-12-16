@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import './globals.css';
+import '../globals.css';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { AdSenseScript } from '@/components/ads/AdSense';
@@ -92,7 +92,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default function PublicRootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;

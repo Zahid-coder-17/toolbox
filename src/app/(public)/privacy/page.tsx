@@ -46,7 +46,7 @@ export default function PrivacyPage() {
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
             Privacy Policy
           </h1>
-          <p className="text-xs text-slate-500 mt-1">Last updated: November 2026</p>
+          <p className="text-xs text-slate-500 mt-1">Last updated: December 2026</p>
         </div>
 
         <div className="prose prose-slate max-w-none text-sm text-slate-700 space-y-6 leading-relaxed">
@@ -86,13 +86,13 @@ export default function PrivacyPage() {
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Cookie className="h-5 w-5 text-blue-600" />
-              3. Cookies, Monetization &amp; Google Consent Mode v2
+              3. Cookies, Preferences &amp; Advertising Status
             </h2>
             <p>
-              To keep our 24 utilities completely free, ToolBox displays non-intrusive advertisements served through <strong>Google AdSense</strong>. Google and third-party vendors use cookies to serve ads based on prior visits to our site or other websites.
+              <strong>Advertising is currently disabled</strong> on ToolBox. If advertising is enabled in the future, the relevant disclosures and consent controls will be reviewed before activation.
             </p>
             <p>
-              We implement <strong>Google Consent Mode v2</strong>. By default, advertising and personalization storage is set to <code>&apos;denied&apos;</code> until you provide consent. When personalized advertising is declined, Google AdSense serves only non-personalized, contextual advertisements without profiling cookies.
+              Your cookie and analytics preferences are stored <strong>locally in your browser</strong>. You can review or withdraw analytics consent at any time using the preferences button below. Withdrawing analytics consent after analytics has initialized may reload the page to stop the active analytics runtime (which may discard unsaved in-page tool input). If browser storage is unavailable, durable withdrawal may not be saved across reloads.
             </p>
             <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4 space-y-3">
               <div className="text-xs font-semibold text-blue-900">
@@ -103,9 +103,9 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-slate-900">4. Analytics Disclosure</h2>
+            <h2 className="text-lg font-bold text-slate-900">4. Optional Analytics Disclosure</h2>
             <p>
-              We use Google Analytics 4 (GA4) with IP anonymization enabled to collect aggregated, non-personally identifiable metrics (such as tool visit counts and broad browser types). We strictly enforce automated filters ensuring that file contents, user inputs, or confidential text are never transmitted to analytics.
+              Optional <strong>Google Analytics 4 (GA4)</strong> is initialized only after you provide explicit analytics consent. When enabled, Google Analytics may collect standard website usage information. Application-generated tool events use limited non-content metadata (such as canonical tool identifier, category, format, and coarse size or duration buckets); raw search terms and tool input or output contents are not intentionally included in standardized application-generated analytics events.
             </p>
           </section>
 

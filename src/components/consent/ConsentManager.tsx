@@ -3,6 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Cookie, Settings2 } from 'lucide-react';
+import {
+  CONSENT_CHANGED_EVENT,
+  CONSENT_STORAGE_KEY,
+  markSessionAnalyticsWithdrawn,
+  parseValidatedConsentSettings,
+  readInternalOptOutState,
+} from '@/lib/analytics';
 
 export interface ConsentSettings {
   ad_storage: 'granted' | 'denied';
@@ -12,25 +19,52 @@ export interface ConsentSettings {
   timestamp?: number;
 }
 
-const STORAGE_KEY = 'toolbox_consent_settings';
+const STORAGE_KEY = CONSENT_STORAGE_KEY;
 
 export function getStoredConsent(): ConsentSettings | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as ConsentSettings;
+    return parseValidatedConsentSettings(raw).settings;
   } catch {
     return null;
   }
 }
 
-export function saveConsent(settings: ConsentSettings) {
-  if (typeof window === 'undefined') return;
+export function saveConsent(settings: ConsentSettings): { ok: boolean; error?: string } {
+  if (typeof window === 'undefined') {
+    return { ok: false, error: 'Browser storage is unavailable during server rendering.' };
+  }
+
+  const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
+  const isWithdrawing = settings.analytics_storage === 'denied';
+
+  if (isWithdrawing) {
+    markSessionAnalyticsWithdrawn(true);
+    if (measurementId) {
+      window[`ga-disable-${measurementId}`] = true;
+    }
+  }
+
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...settings, timestamp: Date.now() }));
-    // Update gtag consent mode v2
-    if (typeof window.gtag === 'function') {
+    const payload = { ...settings, timestamp: Date.now() };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    const verified = parseValidatedConsentSettings(localStorage.getItem(STORAGE_KEY));
+    if (!verified.ok || !verified.settings || verified.settings.analytics_storage !== settings.analytics_storage) {
+      return {
+        ok: false,
+        error:
+          'Consent change could not be saved to browser storage. Analytics remains blocked in this tab, but reloading may restore previous storage.',
+      };
+    }
+
+    markSessionAnalyticsWithdrawn(false);
+
+    // Update gtag consent mode v2 if runtime is already active and owner is not excluded
+    if (
+      typeof window.gtag === 'function' &&
+      readInternalOptOutState().state === 'disabled'
+    ) {
       window.gtag('consent', 'update', {
         ad_storage: settings.ad_storage,
         ad_user_data: settings.ad_user_data,
@@ -38,12 +72,26 @@ export function saveConsent(settings: ConsentSettings) {
         analytics_storage: settings.analytics_storage,
       });
     }
+
     // Dispatch custom event for AdSense & Analytics reactivity
     window.dispatchEvent(
-      new CustomEvent('toolbox:consent-updated', { detail: settings })
+      new CustomEvent(CONSENT_CHANGED_EVENT, {
+        detail: { ...payload, persisted: true },
+      })
     );
+    return { ok: true };
   } catch {
-    // Ignore storage errors
+    window.dispatchEvent(
+      new CustomEvent(CONSENT_CHANGED_EVENT, {
+        detail: { ...settings, persisted: false },
+      })
+    );
+    return {
+      ok: false,
+      error: isWithdrawing
+        ? 'Browser storage is unavailable. Analytics is blocked in this tab now, but durable withdrawal could not be saved across reloads.'
+        : 'Browser storage is unavailable. Your consent preference could not be saved, so analytics remains disabled.',
+    };
   }
 }
 
@@ -59,6 +107,7 @@ export function ConsentManager() {
   const [showCustomize, setShowCustomize] = useState(false);
   const [allowAnalytics, setAllowAnalytics] = useState(true);
   const [allowAds, setAllowAds] = useState(true);
+  const [storageFeedback, setStorageFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -93,12 +142,17 @@ export function ConsentManager() {
   const handleAcceptAll = (e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
-    saveConsent({
+    const res = saveConsent({
       ad_storage: 'granted',
       ad_user_data: 'granted',
       ad_personalization: 'granted',
       analytics_storage: 'granted',
     });
+    if (!res.ok) {
+      setStorageFeedback(res.error || 'Unable to save consent preferences.');
+      return;
+    }
+    setStorageFeedback(null);
     setIsOpen(false);
     setShowCustomize(false);
   };
@@ -106,12 +160,17 @@ export function ConsentManager() {
   const handleRejectAll = (e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
-    saveConsent({
+    const res = saveConsent({
       ad_storage: 'denied',
       ad_user_data: 'denied',
       ad_personalization: 'denied',
       analytics_storage: 'denied',
     });
+    if (!res.ok) {
+      setStorageFeedback(res.error || 'Unable to save consent withdrawal.');
+      return;
+    }
+    setStorageFeedback(null);
     setIsOpen(false);
     setShowCustomize(false);
   };
@@ -119,12 +178,17 @@ export function ConsentManager() {
   const handleSaveCustom = (e?: React.MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
-    saveConsent({
+    const res = saveConsent({
       ad_storage: allowAds ? 'granted' : 'denied',
       ad_user_data: allowAds ? 'granted' : 'denied',
       ad_personalization: allowAds ? 'granted' : 'denied',
       analytics_storage: allowAnalytics ? 'granted' : 'denied',
     });
+    if (!res.ok) {
+      setStorageFeedback(res.error || 'Unable to save consent preferences.');
+      return;
+    }
+    setStorageFeedback(null);
     setIsOpen(false);
     setShowCustomize(false);
   };
@@ -170,7 +234,9 @@ export function ConsentManager() {
             <div className="flex items-center justify-between pb-2 border-b border-slate-200">
               <div>
                 <span className="font-bold text-slate-800">Performance &amp; Analytics (GA4)</span>
-                <p className="text-slate-500">Anonymous metrics (tool usage count and errors) to help us improve features.</p>
+                <p className="text-slate-500">
+                  Anonymous metrics loaded only after explicit consent. Withdrawing consent after analytics loads will reload the page to stop analytics scripts.
+                </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -200,6 +266,12 @@ export function ConsentManager() {
               </label>
             </div>
           </div>
+        )}
+
+        {storageFeedback && (
+          <p role="alert" className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            {storageFeedback}
+          </p>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">

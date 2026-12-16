@@ -10,17 +10,17 @@ import {
 import {
   trackToolView,
   trackToolStart,
-  trackToolComplete,
+  trackToolSuccess,
   trackToolError,
+  trackToolCancel,
   trackFileDownload,
-  trackToolSearch,
-  trackRelatedToolClick,
+  trackResultCopy,
   trackEvent,
 } from '@/lib/analytics';
-import DisclaimerPage from '@/app/disclaimer/page';
-import PrivacyPage from '@/app/privacy/page';
-import TermsPage from '@/app/terms/page';
-import ContactPage from '@/app/contact/page';
+import DisclaimerPage from '@/app/(public)/disclaimer/page';
+import PrivacyPage from '@/app/(public)/privacy/page';
+import TermsPage from '@/app/(public)/terms/page';
+import ContactPage from '@/app/(public)/contact/page';
 
 describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
   beforeEach(() => {
@@ -144,82 +144,104 @@ describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
   });
 
   describe('GA4 Events Integration (7/7 Events)', () => {
-    it('1. trackToolView: sends tool view event without sensitive payloads', () => {
-      trackToolView('word-counter', 'Word Counter', 'text');
+    const origGaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+    const origSynthMode = process.env.NEXT_PUBLIC_ANALYTICS_SYNTHETIC_MODE;
+    beforeEach(() => {
+      process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = 'G-TEST123456';
+      process.env.NEXT_PUBLIC_ANALYTICS_SYNTHETIC_MODE = '1';
+      saveConsent({
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'granted',
+      });
+      vi.clearAllMocks();
+    });
+    afterEach(() => {
+      if (origGaId === undefined) delete process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+      else process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID = origGaId;
+      if (origSynthMode === undefined) delete process.env.NEXT_PUBLIC_ANALYTICS_SYNTHETIC_MODE;
+      else process.env.NEXT_PUBLIC_ANALYTICS_SYNTHETIC_MODE = origSynthMode;
+    });
+
+    it('1. trackToolView: sends canonical tool view event without sensitive payloads', () => {
+      trackToolView('word-counter');
       expect(window.gtag).toHaveBeenCalledWith('event', 'tool_view', {
         tool_id: 'word-counter',
-        tool_name: 'Word Counter',
         tool_category: 'text',
       });
     });
 
-    it('2. trackToolStart: records tool initiation', () => {
-      trackToolStart('pdf-compressor', 'PDF Compressor', 'pdf');
+    it('2. trackToolStart: records tool initiation with bounded metadata', () => {
+      trackToolStart('pdf-compressor', { operation: 'compress', input_format: 'pdf', fileSizeBytes: 204800 });
       expect(window.gtag).toHaveBeenCalledWith('event', 'tool_start', {
         tool_id: 'pdf-compressor',
-        tool_name: 'PDF Compressor',
         tool_category: 'pdf',
+        operation: 'compress',
+        input_format: 'pdf',
+        file_size_bucket: '100kb_to_under_1mb',
       });
     });
 
-    it('3. trackToolComplete: records duration and completion', () => {
-      trackToolComplete('image-compressor', 'Image Compressor', 'image', 142.6);
-      expect(window.gtag).toHaveBeenCalledWith('event', 'tool_complete', {
+    it('3. trackToolSuccess: records duration bucket and completion', () => {
+      trackToolSuccess('image-compressor', { operation: 'compress', durationMs: 142.6 });
+      expect(window.gtag).toHaveBeenCalledWith('event', 'tool_success', {
         tool_id: 'image-compressor',
-        tool_name: 'Image Compressor',
         tool_category: 'image',
-        duration_ms: 143,
+        operation: 'compress',
+        duration_bucket: '100ms_to_under_500ms',
       });
     });
 
-    it('4. trackToolError: sanitizes error strings preventing confidential leaks', () => {
-      trackToolError('pdf-splitter', 'PDF Splitter', 'pdf', 'Corrupted header bytes in input file');
+    it('4. trackToolError: uses standardized error code without raw exception text', () => {
+      trackToolError('pdf-splitter', 'decode_failed', { operation: 'split' });
       expect(window.gtag).toHaveBeenCalledWith('event', 'tool_error', {
         tool_id: 'pdf-splitter',
-        tool_name: 'PDF Splitter',
         tool_category: 'pdf',
-        error_type: 'Corrupted header bytes in input file',
+        operation: 'split',
+        error_code: 'decode_failed',
       });
     });
 
-    it('5. trackFileDownload: captures file extension and size, never file contents', () => {
-      trackFileDownload('pdf-merger', 'final-contract.pdf', 'application/pdf', 102400);
+    it('5. trackFileDownload: captures canonical tool_id, format, and size bucket without filename', () => {
+      trackFileDownload('pdf-merger', 'pdf', 102400);
       expect(window.gtag).toHaveBeenCalledWith('event', 'file_download', {
         tool_id: 'pdf-merger',
-        file_extension: 'pdf',
-        file_type: 'application/pdf',
-        file_size_kb: 100,
+        tool_category: 'pdf',
+        output_format: 'pdf',
+        file_size_bucket: '100kb_to_under_1mb',
       });
     });
 
-    it('6. trackToolSearch: records search term and count', () => {
-      trackToolSearch('qr code', 1);
-      expect(window.gtag).toHaveBeenCalledWith('event', 'tool_search', {
-        search_term: 'qr code',
-        results_count: 1,
+    it('6. trackToolCancel: records explicit cancellation safely', () => {
+      trackToolCancel('pdf-compressor', { operation: 'compress', durationMs: 600 });
+      expect(window.gtag).toHaveBeenCalledWith('event', 'tool_cancel', {
+        tool_id: 'pdf-compressor',
+        tool_category: 'pdf',
+        operation: 'compress',
+        duration_bucket: '500ms_to_under_1s',
       });
     });
 
-    it('7. trackRelatedToolClick: tracks cross-tool navigation', () => {
-      trackRelatedToolClick('word-counter', 'character-counter', 'text');
-      expect(window.gtag).toHaveBeenCalledWith('event', 'related_tool_click', {
-        current_tool_id: 'word-counter',
-        target_tool_id: 'character-counter',
+    it('7. trackResultCopy: records copy attribution without copied content', () => {
+      trackResultCopy('json-formatter');
+      expect(window.gtag).toHaveBeenCalledWith('event', 'result_copy', {
+        tool_id: 'json-formatter',
         tool_category: 'text',
       });
     });
 
-    it('guards against transmitting massive strings (e.g. file content payloads)', () => {
-      const massivePayload = 'A'.repeat(500);
+    it('rejects unapproved events and arbitrary raw parameters at runtime', () => {
       trackEvent('test_payload_guard', {
         safe_param: 'test',
-        huge_param: massivePayload,
+        huge_param: 'A'.repeat(500),
+      });
+      trackEvent('tool_view', {
+        tool_id: 'word-counter',
+        search_term: 'PL84_RAW_SEARCH_SENTINEL',
       });
 
-      expect(window.gtag).toHaveBeenCalledWith('event', 'test_payload_guard', {
-        safe_param: 'test',
-        huge_param: 'A'.repeat(256),
-      });
+      expect(window.gtag).not.toHaveBeenCalled();
     });
   });
 
@@ -231,11 +253,11 @@ describe('MONETIZATION, CONSENT & GA4 ANALYTICS SUITE', () => {
       expect(screen.getByText(/Third-Party Advertising & Monetization Disclosure/i)).toBeInTheDocument();
     });
 
-    it('renders Privacy page with Consent Mode v2 and Manage Consent button', () => {
+    it('renders Privacy page with Basic Consent Mode disclosures and Manage Consent button', () => {
       render(<PrivacyPage />);
       expect(screen.getByRole('heading', { level: 1, name: /privacy policy/i })).toBeInTheDocument();
       expect(screen.getByText(/Zero-Upload Architecture/i)).toBeInTheDocument();
-      expect(screen.getAllByText(/Google Consent Mode v2/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/explicit analytics consent/i).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: /manage cookie & advertising preferences/i })).toBeInTheDocument();
     });
 

@@ -68,7 +68,7 @@ export function SlugGenerator() {
 
   const handleCopy = async () => {
     if (!slug) return;
-    const ok = await copyToClipboard(slug);
+    const ok = await copyToClipboard(slug, 'slug-generator');
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);

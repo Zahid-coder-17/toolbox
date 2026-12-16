@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Trash2, ArrowRight, AlertCircle } from 'lucide-react';
 
 export function PngToWebp() {
@@ -47,6 +48,7 @@ export function PngToWebp() {
   const convertToWebp = (imgUrl: string, q: number) => {
     setIsProcessing(true);
     setError(null);
+    const op = beginTrackedOperation('png-to-webp', 'convert', { input_format: 'png' });
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -57,6 +59,7 @@ export function PngToWebp() {
         canvas.height = img.naturalHeight;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+          failTrackedOperation(op, 'processing_failed');
           setIsProcessing(false);
           return;
         }
@@ -71,7 +74,9 @@ export function PngToWebp() {
               setWebpBlob(blob);
               if (webpUrl) URL.revokeObjectURL(webpUrl);
               setWebpUrl(URL.createObjectURL(blob));
+              completeTrackedOperation(op, { output_format: 'webp', fileSizeBytes: blob.size });
             } else {
+              failTrackedOperation(op, 'encoding_failed');
               setError('Failed to convert image to WebP.');
             }
             setIsProcessing(false);
@@ -80,11 +85,13 @@ export function PngToWebp() {
           q / 100
         );
       } catch (err) {
+        failTrackedOperation(op, 'processing_failed');
         setError('Conversion error: ' + (err instanceof Error ? err.message : 'Unknown'));
         setIsProcessing(false);
       }
     };
     img.onerror = () => {
+      failTrackedOperation(op, 'decode_failed');
       setError('Failed to decode PNG. The file may be corrupt or not a valid PNG.');
       setIsProcessing(false);
     };
@@ -101,7 +108,7 @@ export function PngToWebp() {
   const handleDownload = () => {
     if (!webpBlob || !sourceFile) return;
     const outName = sourceFile.name.replace(/\.png$/i, '') + '.webp';
-    downloadBlob(webpBlob, outName);
+    downloadBlob(webpBlob, outName, { toolId: 'png-to-webp', outputFormat: 'webp' });
   };
 
   const handleReset = () => {

@@ -92,7 +92,7 @@ export function QrCodeGenerator() {
 
   const handleDownloadSvg = () => {
     if (!svgString) return;
-    downloadText(svgString, 'qrcode.svg', 'image/svg+xml');
+    downloadText(svgString, 'qrcode.svg', 'image/svg+xml', { toolId: 'qr-code-generator', outputFormat: 'svg' });
   };
 
   const handleCopyPng = async () => {
@@ -107,7 +107,7 @@ export function QrCodeGenerator() {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback: copy textual content
-      copyToClipboard(content);
+      copyToClipboard(content, 'qr-code-generator');
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }

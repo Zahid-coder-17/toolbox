@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Trash2, RefreshCw, AlertCircle, Archive } from 'lucide-react';
 
 interface RenderedPage {
@@ -35,6 +36,10 @@ export function PdfToJpg() {
     // Revoke previous URLs
     pages.forEach((p) => URL.revokeObjectURL(p.url));
     setPages([]);
+    const op = beginTrackedOperation('pdf-to-jpg', 'convert', {
+      input_format: 'pdf',
+      fileSizeBytes: file.size,
+    });
 
     try {
       // Dynamic import of pdfjs-dist
@@ -89,7 +94,13 @@ export function PdfToJpg() {
       }
 
       setPages(rendered);
+      if (rendered.length > 0) {
+        completeTrackedOperation(op, { output_format: 'jpg' });
+      } else {
+        failTrackedOperation(op, 'processing_failed');
+      }
     } catch {
+      failTrackedOperation(op, 'decode_failed');
       setError('Failed to render PDF to JPG. Please ensure the document is not password-protected or corrupt.');
     } finally {
       setIsRendering(false);
@@ -117,7 +128,7 @@ export function PdfToJpg() {
   const handleDownloadSingle = (page: RenderedPage) => {
     if (!sourceFile) return;
     const baseName = sourceFile.name.replace(/\.pdf$/i, '');
-    downloadBlob(page.blob, `${baseName}-page-${page.pageNumber}.jpg`);
+    downloadBlob(page.blob, `${baseName}-page-${page.pageNumber}.jpg`, { toolId: 'pdf-to-jpg', outputFormat: 'jpg' });
   };
 
   const handleDownloadAllZip = async () => {
@@ -131,7 +142,7 @@ export function PdfToJpg() {
     }
 
     const zipBlob = await zip.generateAsync({ type: 'blob' });
-    downloadBlob(zipBlob, `${baseName}-jpg-pages.zip`);
+    downloadBlob(zipBlob, `${baseName}-jpg-pages.zip`, { toolId: 'pdf-to-jpg', outputFormat: 'zip' });
   };
 
   const handleReset = () => {

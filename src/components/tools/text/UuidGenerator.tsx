@@ -4,6 +4,7 @@ import React, { useState, useMemo, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { copyToClipboard, downloadText } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation } from '@/lib/analytics';
 import { Copy, RefreshCw, Download, Check, ShieldCheck } from 'lucide-react';
 
 const emptySubscribe = () => () => {};
@@ -52,12 +53,14 @@ export function UuidGenerator() {
   }, [isClientReady, quantity, uppercase, removeHyphens, addBraces, refreshKey]);
 
   const generateBatch = () => {
+    const op = beginTrackedOperation('uuid-generator', 'generate');
     setRefreshKey((k) => k + 1);
+    completeTrackedOperation(op);
   };
 
   const handleCopyAll = async () => {
     if (uuids.length === 0) return;
-    const ok = await copyToClipboard(uuids.join('\n'));
+    const ok = await copyToClipboard(uuids.join('\n'), 'uuid-generator');
     if (ok) {
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 2000);
@@ -65,7 +68,7 @@ export function UuidGenerator() {
   };
 
   const handleCopySingle = async (uuid: string, idx: number) => {
-    const ok = await copyToClipboard(uuid);
+    const ok = await copyToClipboard(uuid, 'uuid-generator');
     if (ok) {
       setCopiedIndex(idx);
       setTimeout(() => setCopiedIndex(null), 1500);
@@ -125,7 +128,7 @@ export function UuidGenerator() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => downloadText(uuids.join('\n'), 'uuids.txt')}
+                onClick={() => downloadText(uuids.join('\n'), 'uuids.txt', 'text/plain', { toolId: 'uuid-generator', outputFormat: 'txt' })}
                 disabled={uuids.length === 0}
               >
                 <Download className="h-3.5 w-3.5" />

@@ -87,7 +87,7 @@ export function WordCounter() {
 
   const handleCopy = async () => {
     if (!text) return;
-    const ok = await copyToClipboard(text);
+    const ok = await copyToClipboard(text, 'word-counter');
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -96,7 +96,7 @@ export function WordCounter() {
 
   const handleDownload = () => {
     if (!text) return;
-    downloadText(text, 'word-counter-export.txt');
+    downloadText(text, 'word-counter-export.txt', 'text/plain', { toolId: 'word-counter', outputFormat: 'txt' });
   };
 
   const handleClear = () => {

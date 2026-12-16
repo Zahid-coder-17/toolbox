@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Trash2, Smartphone, AlertCircle, RefreshCw, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export function HeicToJpg() {
@@ -32,6 +33,10 @@ export function HeicToJpg() {
 
     setIsConverting(true);
     setError(null);
+    const op = beginTrackedOperation('heic-to-jpg', 'convert', {
+      input_format: 'heic',
+      fileSizeBytes: file.size,
+    });
 
     try {
       // Dynamic import to optimize bundle and avoid SSR issues
@@ -46,7 +51,9 @@ export function HeicToJpg() {
       setConvertedBlob(outputBlob);
       if (convertedUrl) URL.revokeObjectURL(convertedUrl);
       setConvertedUrl(URL.createObjectURL(outputBlob));
+      completeTrackedOperation(op, { output_format: 'jpg', fileSizeBytes: outputBlob.size });
     } catch (err: unknown) {
+      failTrackedOperation(op, 'decode_failed');
       setError(
         'Failed to decode HEIC image. Please verify that this is a valid Apple HEIC / HEIF photo.'
       );
@@ -79,7 +86,7 @@ export function HeicToJpg() {
   const handleDownload = () => {
     if (!convertedBlob || !sourceFile) return;
     const outName = sourceFile.name.replace(/\.(heic|heif)$/i, '') + '.jpg';
-    downloadBlob(convertedBlob, outName);
+    downloadBlob(convertedBlob, outName, { toolId: 'heic-to-jpg', outputFormat: 'jpg' });
   };
 
   const handleReset = () => {

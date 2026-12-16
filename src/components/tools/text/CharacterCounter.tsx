@@ -117,7 +117,7 @@ export function CharacterCounter() {
 
   const handleCopy = async () => {
     if (!text) return;
-    const ok = await copyToClipboard(text);
+    const ok = await copyToClipboard(text, 'character-counter');
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -126,7 +126,7 @@ export function CharacterCounter() {
 
   const handleDownload = () => {
     if (!text) return;
-    downloadText(text, 'character-counter-export.txt');
+    downloadText(text, 'character-counter-export.txt', 'text/plain', { toolId: 'character-counter', outputFormat: 'txt' });
   };
 
   const customLimit = customLimitState.limit;

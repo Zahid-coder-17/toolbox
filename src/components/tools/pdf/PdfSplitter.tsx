@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Trash2, Split, AlertCircle, RefreshCw } from 'lucide-react';
 
 export function PdfSplitter() {
@@ -73,9 +74,29 @@ export function PdfSplitter() {
 
   const processSplit = async () => {
     if (!sourceFile) return;
+    let rangeIndices: number[] = [];
+    if (splitMode === 'range') {
+      const { indices, invalidParts } = parseRangeString(pageRange, pageCount);
+      if (invalidParts.length > 0) {
+        setError(
+          `Page range boundary error: "${invalidParts.join(', ')}" is out of valid bounds (document has ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}).`
+        );
+        return;
+      }
+      if (indices.length === 0) {
+        setError(`No valid page numbers found in specified range. Document has ${pageCount} pages.`);
+        return;
+      }
+      rangeIndices = indices;
+    }
+
     setIsProcessing(true);
     setError(null);
     setResultBlob(null);
+    const op = beginTrackedOperation('pdf-splitter', 'split', {
+      input_format: 'pdf',
+      fileSizeBytes: sourceFile.size,
+    });
 
     try {
       const { PDFDocument } = await import('pdf-lib');
@@ -83,29 +104,15 @@ export function PdfSplitter() {
       const srcDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
 
       if (splitMode === 'range') {
-        const { indices, invalidParts } = parseRangeString(pageRange, pageCount);
-
-        if (invalidParts.length > 0) {
-          setError(
-            `Page range boundary error: "${invalidParts.join(', ')}" is out of valid bounds (document has ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}).`
-          );
-          setIsProcessing(false);
-          return;
-        }
-
-        if (indices.length === 0) {
-          setError(`No valid page numbers found in specified range. Document has ${pageCount} pages.`);
-          setIsProcessing(false);
-          return;
-        }
-
         const newDoc = await PDFDocument.create();
-        const copied = await newDoc.copyPages(srcDoc, indices);
+        const copied = await newDoc.copyPages(srcDoc, rangeIndices);
         copied.forEach((p) => newDoc.addPage(p));
 
         const bytes = await newDoc.save({ useObjectStreams: true });
-        setResultBlob(new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' }));
+        const outBlob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
+        setResultBlob(outBlob);
         setResultIsZip(false);
+        completeTrackedOperation(op, { output_format: 'pdf', fileSizeBytes: outBlob.size });
       } else {
         // Split each page into individual PDF files inside ZIP
         const JSZip = (await import('jszip')).default;
@@ -123,8 +130,10 @@ export function PdfSplitter() {
         const zipBlob = await zip.generateAsync({ type: 'blob' });
         setResultBlob(zipBlob);
         setResultIsZip(true);
+        completeTrackedOperation(op, { output_format: 'zip', fileSizeBytes: zipBlob.size });
       }
     } catch (err) {
+      failTrackedOperation(op, 'processing_failed');
       setError('An error occurred while splitting the document: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setIsProcessing(false);
@@ -135,9 +144,9 @@ export function PdfSplitter() {
     if (!resultBlob || !sourceFile) return;
     const baseName = sourceFile.name.replace(/\.pdf$/i, '');
     if (resultIsZip) {
-      downloadBlob(resultBlob, `${baseName}-split-pages.zip`);
+      downloadBlob(resultBlob, `${baseName}-split-pages.zip`, { toolId: 'pdf-splitter', outputFormat: 'zip' });
     } else {
-      downloadBlob(resultBlob, `${baseName}-extracted.pdf`);
+      downloadBlob(resultBlob, `${baseName}-extracted.pdf`, { toolId: 'pdf-splitter', outputFormat: 'pdf' });
     }
   };
 

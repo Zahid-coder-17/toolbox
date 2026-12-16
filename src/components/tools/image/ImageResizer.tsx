@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { FileUpload } from '@/components/ui/file-upload';
 import { downloadBlob, formatBytes } from '@/lib/utils';
+import { beginTrackedOperation, completeTrackedOperation, failTrackedOperation } from '@/lib/analytics';
 import { Download, Trash2, Lock, Unlock, AlertCircle, ArrowRight, Info } from 'lucide-react';
 
 const DIMENSION_PRESETS = [
@@ -204,6 +205,9 @@ export function ImageResizer() {
 
     const requestId = ++resizeRequestIdRef.current;
     const isStale = () => requestId !== resizeRequestIdRef.current || Boolean(isCancelled?.());
+    const op = beginTrackedOperation('image-resizer', 'resize', {
+      fileSizeBytes: sourceFile?.size,
+    });
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -219,6 +223,7 @@ export function ImageResizer() {
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           if (!isStale()) {
+            failTrackedOperation(op, 'processing_failed');
             setIsProcessing(false);
             setError('Canvas 2D context is unavailable in this browser.');
           }
@@ -253,7 +258,9 @@ export function ImageResizer() {
             if (blob) {
               setResizedBlob(blob);
               setResizedUrl(URL.createObjectURL(blob));
+              completeTrackedOperation(op, { fileSizeBytes: blob.size });
             } else {
+              failTrackedOperation(op, 'encoding_failed');
               setError('Failed to encode resized image.');
             }
             setIsProcessing(false);
@@ -263,6 +270,7 @@ export function ImageResizer() {
         );
       } catch (err) {
         if (!isStale()) {
+          failTrackedOperation(op, 'processing_failed');
           setError('Canvas resize failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
           setIsProcessing(false);
         }
@@ -270,6 +278,7 @@ export function ImageResizer() {
     };
     img.onerror = () => {
       if (!isStale()) {
+        failTrackedOperation(op, 'decode_failed');
         setError('Failed to decode image for resizing.');
         setIsProcessing(false);
       }
@@ -292,7 +301,7 @@ export function ImageResizer() {
     if (!resizedBlob || !sourceFile) return;
     const ext = format === 'image/jpeg' ? 'jpg' : format === 'image/webp' ? 'webp' : 'png';
     const baseName = sourceFile.name.replace(/\.[^/.]+$/, '');
-    downloadBlob(resizedBlob, `${baseName}-${targetWidth}x${targetHeight}.${ext}`);
+    downloadBlob(resizedBlob, `${baseName}-${targetWidth}x${targetHeight}.${ext}`, { toolId: 'image-resizer' });
   };
 
   const handleReset = () => {

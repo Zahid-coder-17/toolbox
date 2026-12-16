@@ -158,7 +158,7 @@ export function EmiCalculator() {
     calculations.schedule.forEach((row) => {
       csv += `${row.month},${row.year},${row.beginningBalance.toFixed(2)},${row.emi.toFixed(2)},${row.principalPaid.toFixed(2)},${row.interestPaid.toFixed(2)},${row.endingBalance.toFixed(2)}\n`;
     });
-    downloadText(csv, 'loan-amortization-schedule.csv', 'text/csv');
+    downloadText(csv, 'loan-amortization-schedule.csv', 'text/csv', { toolId: 'emi-calculator', outputFormat: 'csv' });
   };
 
   const principalRatio = calculations.totalAmount > 0 ? (principal / calculations.totalAmount) * 100 : 50;

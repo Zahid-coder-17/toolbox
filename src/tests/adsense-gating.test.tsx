@@ -160,7 +160,7 @@ describe('PL-4.1: ADSENSE GATING, CONSENT & DEDUPLICATION SUITE', () => {
 
   describe('Root Layout Canonical Loader Check', () => {
     it('removes the duplicate unconditional AdSense <head> script from layout.tsx', () => {
-      const layoutPath = path.join(process.cwd(), 'src', 'app', 'layout.tsx');
+      const layoutPath = path.join(process.cwd(), 'src', 'app', '(public)', 'layout.tsx');
       const layoutSrc = fs.readFileSync(layoutPath, 'utf8');
       expect(layoutSrc).not.toContain('pagead2.googlesyndication.com');
       expect(layoutSrc).toContain('<AdSenseScript />');

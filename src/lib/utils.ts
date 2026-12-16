@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { trackFileDownload } from '@/lib/analytics';
+import { trackFileDownload, trackResultCopy } from '@/lib/analytics';
+import { type AnalyticsFormat, inferSafeFormatFromMime } from '@/lib/analytics-contract';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -15,10 +16,17 @@ export function formatBytes(bytes: number, decimals = 2): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
-export function copyToClipboard(text: string): Promise<boolean> {
+export function copyToClipboard(text: string, toolId?: string): Promise<boolean> {
+  const onSuccess = (ok: boolean): boolean => {
+    if (ok && toolId) {
+      trackResultCopy(toolId);
+    }
+    return ok;
+  };
+
   if (navigator?.clipboard?.writeText) {
     return navigator.clipboard.writeText(text).then(
-      () => true,
+      () => onSuccess(true),
       () => false
     );
   }
@@ -33,25 +41,50 @@ export function copyToClipboard(text: string): Promise<boolean> {
     textArea.select();
     const successful = document.execCommand('copy');
     document.body.removeChild(textArea);
-    return Promise.resolve(successful);
+    return Promise.resolve(onSuccess(Boolean(successful)));
   } catch {
     return Promise.resolve(false);
   }
 }
 
-export function downloadBlob(blob: Blob, filename: string): void {
-  trackFileDownload('client-tool', filename, blob.type, blob.size);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+export interface DownloadAnalyticsContext {
+  toolId: string;
+  outputFormat?: AnalyticsFormat;
 }
 
-export function downloadText(text: string, filename: string, mimeType = 'text/plain'): void {
+export function downloadBlob(
+  blob: Blob,
+  filename: string,
+  analytics?: DownloadAnalyticsContext
+): void {
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    if (analytics?.toolId) {
+      trackFileDownload(
+        analytics.toolId,
+        analytics.outputFormat ?? inferSafeFormatFromMime(blob.type),
+        blob.size
+      );
+    }
+  } catch {
+    // Do not emit file_download if download initiation failed
+  }
+}
+
+export function downloadText(
+  text: string,
+  filename: string,
+  mimeType = 'text/plain',
+  analytics?: DownloadAnalyticsContext
+): void {
   const blob = new Blob([text], { type: `${mimeType};charset=utf-8` });
-  downloadBlob(blob, filename);
+  downloadBlob(blob, filename, analytics);
 }

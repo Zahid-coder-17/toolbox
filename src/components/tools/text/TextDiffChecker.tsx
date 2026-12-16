@@ -291,7 +291,7 @@ export function TextDiffChecker() {
       setTimeout(() => setCopyStatus('idle'), 2500);
       return;
     }
-    const ok = await copyToClipboard(formatted);
+    const ok = await copyToClipboard(formatted, 'text-diff-checker');
     setCopyStatus(ok ? 'copied' : 'error');
     setTimeout(() => setCopyStatus('idle'), 2500);
   };
