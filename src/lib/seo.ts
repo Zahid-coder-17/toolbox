@@ -172,9 +172,9 @@ export function generateArticleSchema(article: {
     datePublished: article.datePublished,
     dateModified: article.dateModified,
     author: {
-      '@type': 'Person',
+      '@type': 'Organization',
       name: article.author.name,
-      jobTitle: article.author.role,
+      url: siteUrl,
     },
     publisher: {
       '@type': 'Organization',
@@ -185,6 +185,6 @@ export function generateArticleSchema(article: {
         url: `${siteUrl}/logo.png`,
       },
     },
-    image: `${siteUrl}/og-image.png`,
+    image: `${siteUrl}/logo.png`,
   };
 }

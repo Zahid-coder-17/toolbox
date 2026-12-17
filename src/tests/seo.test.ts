@@ -230,8 +230,10 @@ describe('PRODUCTION SEO & STRUCTURED DATA SUITE', () => {
       const schema = generateArticleSchema(sampleArticle);
       expect(schema['@type']).toBe('Article');
       expect(schema.headline).toBe('How to Compress Images');
+      expect(schema.author['@type']).toBe('Organization');
       expect(schema.author.name).toBe('ToolBox Engineering');
       expect(schema.publisher.name).toBe('ToolBox');
+      expect(schema.image).toBe(`${getSiteUrl()}/logo.png`);
       expect(schema.url).toContain('/blog/how-to-compress-images');
     });
   });
