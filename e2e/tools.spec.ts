@@ -105,4 +105,62 @@ test.describe('ToolBox Application E2E Test Suite', () => {
     await page.goto('/contact');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contact & Feedback');
   });
+
+  test('image resizer scales a 400x300 image to 200x150 at 50% percentage mode', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await page.route(/google-analytics\.com|googletagmanager\.com|googlesyndication\.com/, (route) => route.abort());
+
+    await page.goto('/tools/image/image-resizer', { waitUntil: 'networkidle' });
+    const rejectConsent = page.getByRole('button', { name: /reject non-essential/i });
+    if (await rejectConsent.isVisible().catch(() => false)) {
+      await rejectConsent.click();
+    }
+
+    const pngBase64 = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 400;
+      c.height = 300;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#4f46e5';
+        ctx.fillRect(0, 0, 400, 300);
+      }
+      return c.toDataURL('image/png').split(',')[1];
+    });
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'fixture-400x300.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(pngBase64, 'base64'),
+    });
+
+    const downloadBtn = page.getByRole('button', { name: /Download Resized/i });
+    await expect(downloadBtn).toBeEnabled();
+
+    await page.getByRole('button', { name: /By Percentage/i }).click();
+    const slider = page.getByLabel(/Scale Percentage/i);
+    await expect(slider).toBeVisible();
+    await expect(slider).toHaveValue('100');
+
+    await slider.fill('50');
+    await expect(slider).toHaveValue('50');
+    await expect(page.getByText(/200\s*×\s*150\s*px/)).toBeVisible();
+    await expect(downloadBtn).toBeEnabled();
+
+    const resizedImg = page.locator('img[alt*="Resized" i], img[src^="blob:"]').last();
+    await expect(resizedImg).toBeVisible();
+    await expect
+      .poll(async () =>
+        resizedImg.evaluate((el: HTMLImageElement) => ({ w: el.naturalWidth, h: el.naturalHeight }))
+      )
+      .toEqual({ w: 200, h: 150 });
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });

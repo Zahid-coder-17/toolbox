@@ -408,7 +408,7 @@ export const ARTICLES: ArticleDefinition[] = [
             ['1920 × 1080 px', '16:9 (Full HD)', 'Center Crop or Fit Inside', 'Full-width hero images, presentation slides'],
           ],
         },
-        links: [{ label: 'Open Image Resizer', href: '/tools/image/image-resizer' }],
+        links: [{ label: 'Resize Images in Pixels with Image Resizer', href: '/tools/image/image-resizer' }],
       },
       {
         heading: 'Common Image Resizing Mistakes to Avoid',
@@ -610,7 +610,7 @@ export const ARTICLES: ArticleDefinition[] = [
           'For large comparisons exceeding 1,000 logical rows, the preview paginates into 1,000-row pages with Previous and Next controls to keep your browser responsive. Results remain complete: full summary statistics are preserved and Copy Diff copies the entire comparison across all pages rather than only the visible preview page.',
         ],
         links: [
-          { label: 'Compare Text in Text Diff Checker', href: '/tools/text/text-diff-checker' },
+          { label: 'Open Online Text Diff Checker to Compare Text & Code', href: '/tools/text/text-diff-checker' },
           { label: 'Format JSON Before Comparing', href: '/tools/text/json-formatter' },
         ],
       },

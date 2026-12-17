@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -381,6 +382,17 @@ export function ImageResizer() {
                     Reset
                   </Button>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <span>Need a smaller file size (KB/MB) while keeping your resized pixel dimensions?</span>
+                <Link
+                  href="/tools/image/image-compressor"
+                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+                >
+                  Open Image Compressor
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               </div>
 
               {/* Mode Selection */}

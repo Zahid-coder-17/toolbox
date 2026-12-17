@@ -169,7 +169,7 @@ export const TOOLS: ToolDefinition[] = [
     href: '/tools/text/character-counter',
     shortDescription: 'Count characters with and without spaces, letters, digits, symbols, sentences, words, lines, and custom character limits.',
     longDescription:
-      'Count characters and letters in your text online for free. Check total characters, characters without spaces, letters, digits, symbols, sentences, custom character limits, and supported limits for X (Twitter), SMS, SEO titles, Meta descriptions, Instagram bios, and LinkedIn posts.',
+      'Count characters and letters in your text online for free. Check total characters (with spaces), characters without spaces, letters, digits, symbols, sentences, and custom character limits (1 to 10,000,000) alongside live limits for X (Twitter), SMS, SEO titles, Meta descriptions, Instagram bios, and LinkedIn posts.',
     iconName: 'Hash',
     keywords: ['character counter online', 'character limit counter', 'letter counter', 'character count with spaces', 'character count without spaces', 'text character counter'],
     features: [
@@ -194,7 +194,7 @@ export const TOOLS: ToolDefinition[] = [
           },
           {
             heading: 'Custom Character Limits & Platform Bars',
-            body: 'Use the Custom Character Limit field to set any target (such as 500 characters for a bio or form field) and monitor remaining characters without auto-truncating your draft. Built-in meters also track Google SEO Title (60), Meta Description (160), SMS (160), Instagram Bio (150), X/Twitter (280), and LinkedIn (3,000).',
+            body: 'Use the Custom Character Limit field (1 to 10,000,000) to test any character limit—such as a 500-character bio or 160-character SMS/meta snippet—and monitor remaining or exceeded characters live without auto-truncating your draft. Built-in meters also track Google SEO Title (60), Meta Description (160), SMS (160), Instagram Bio (150), X/Twitter (280), and LinkedIn (3,000). For word frequency and reading/speaking speed analytics, use the separate Word Counter.',
           },
           {
             heading: 'Sentence Counting Behavior',
@@ -437,7 +437,7 @@ export const TOOLS: ToolDefinition[] = [
     href: '/tools/text/text-diff-checker',
     shortDescription: 'Compare text, config, or code snippets with line numbers, ignore-case and ignore-whitespace options, and copyable diff output.',
     longDescription:
-      'Compare two texts or code snippets online. Identify added, removed, and changed content in side-by-side or unified view with line numbers, line or word granularity, ignore-case, ignore-whitespace, and one-click diff copy.',
+      'Compare two texts, long documents, or code snippets online in your browser. Identify added, removed, and changed lines or words in side-by-side or unified view with line numbers, ignore-case, ignore-whitespace, local UTF-8 file selection, and one-click diff copy.',
     iconName: 'GitCompare',
     keywords: ['text diff checker', 'diff checker online', 'compare text online', 'compare code online', 'code difference checker', 'text comparison tool', 'config compare'],
     features: [
@@ -463,6 +463,10 @@ export const TOOLS: ToolDefinition[] = [
           {
             heading: 'Case-Insensitive & Whitespace-Normalized Comparison',
             body: 'Enabling Ignore Case compares text without penalizing uppercase/lowercase differences while keeping your original text casing intact in the editors and output. Ignore Whitespace helps filter indentation or spacing noise.',
+          },
+          {
+            heading: 'Practical Text, Config & Code Difference Example',
+            body: 'Paste two versions of a configuration file, JSON snippet, or long article (or select local UTF-8 files up to 1 MiB each). For example, if you enable Ignore Whitespace when comparing indented JSON or .env files, formatting-only spaces are ignored so real value changes stand out immediately in Side-by-Side or Unified view.',
           },
           {
             heading: 'Copying Results, Large-Diff Pagination & Guard Limits',
@@ -712,7 +716,7 @@ export const TOOLS: ToolDefinition[] = [
     href: '/tools/image/image-resizer',
     shortDescription: 'Resize images online to exact pixel dimensions, quick presets, or percentage scale with aspect ratio control.',
     longDescription:
-      "Resize images online to your preferred pixel dimensions. Adjust image width and height with ToolBox's free online image resizer using custom pixels, quick dimension presets (100x100 to 1920x1080), or percentage scale.",
+      "Resize images online to your preferred pixel dimensions in your browser. Adjust JPEG, PNG, WebP, or GIF width and height with ToolBox's free pixel resizer using custom pixels (1–10,000 px), quick dimension presets (100x100 to 1920x1080), or percentage scale.",
     iconName: 'Maximize2',
     keywords: ['resize image in pixels', 'image pixel resizer', 'reduce image size in pixels', 'resize image pixels', 'decrease pixel size', 'picture pixel resizer', 'resize photo online'],
     features: [
@@ -732,12 +736,12 @@ export const TOOLS: ToolDefinition[] = [
         title: 'Understanding Pixel Dimensions, Presets & File Size',
         items: [
           {
-            heading: 'Quick Dimension Presets & Aspect Ratio Modes',
-            body: 'When applying a preset like 1080 × 1080 px or 1920 × 1080 px to a photo with a different aspect ratio, Fit Inside scales proportionally without stretching or cropping (for example, a 400 × 300 px photo resized with the 100 × 100 px preset in Fit Inside mode outputs 100 × 75 px); Center Crop outputs exact preset pixels by trimming edges; and Stretch forces exact dimensions by unlocking aspect ratio.',
+            heading: 'Quick Dimension Presets, Pixel Examples & Aspect Ratio Modes',
+            body: 'When applying a preset like 1080 × 1080 px or 1920 × 1080 px to a JPEG or PNG photo with a different aspect ratio, Fit Inside scales proportionally without stretching or cropping (for example, a 400 × 300 px image with the 100 × 100 px preset in Fit Inside outputs 100 × 75 px); Center Crop outputs exact preset pixels by trimming edges (turning a 4000 × 3000 px photo into an exact 1920 × 1080 px banner); and Stretch forces exact dimensions by unlocking aspect ratio. You can also use Percentage mode (e.g., 50%) to halve pixel dimensions evenly.',
           },
           {
             heading: 'Pixel Dimensions vs. File Size (KB / MB)',
-            body: 'Reducing pixel dimensions lowers total pixel count, which often reduces byte size, but resizing alone does not guarantee a specific file size. Output file size also depends on the selected format (PNG, JPG, WebP) and quality setting.',
+            body: 'Reducing pixel dimensions lowers total pixel count, which often reduces byte size, but resizing alone does not target a specific KB file size. Output file size also depends on the selected format (PNG, JPG, WebP) and quality setting. If you want to reduce image file size (KB/MB) while keeping your current pixel dimensions, use ToolBox Image Compressor after resizing.',
           },
           {
             heading: 'Input Validation & Browser Memory Limits',
@@ -1191,6 +1195,10 @@ export const TOOLS: ToolDefinition[] = [
           {
             heading: 'Optional Opt-In: Image-Based PDF Compression (Lossy)',
             body: 'For large scanned or image-heavy PDFs, you can explicitly opt into Image-Based Compression (Balanced 1.5x/75% JPEG or Compact 1.0x/55% JPEG). Before running, note that rasterization permanently converts pages into images—removing selectable text, links, forms, bookmarks, accessibility tags, and digital signatures.',
+          },
+          {
+            heading: 'Text-Heavy vs. Scanned PDFs & Privacy Trade-Offs',
+            body: 'PDFs made mostly of vector text and fonts are often already compact, so Structure Optimization preserves crisp text and links with modest savings, whereas scanned or image-heavy PDFs benefit most from opt-in Image-Based Compression (Balanced 1.5x/75% or Compact 1.0x/55%). Both modes run 100% locally in your browser with zero file uploads, zero watermarks, and free access without paid tiers.',
           },
           {
             heading: 'No False Size Guarantees & Original File Retention',

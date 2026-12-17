@@ -449,6 +449,92 @@ describe('PHASE 4: SEARCH-INTENT TOOL IMPROVEMENTS & REGRESSION SUITE', () => {
         HTMLCanvasElement.prototype.toBlob = origToBlob;
       }
     });
+
+    it('scales a 400x300 image by percentage (100%, 50% -> 200x150, 25% -> 100x75) with matching canvas dimensions', async () => {
+      let urlCounter = 0;
+      const activeUrls = new Set<string>();
+      const canvasSizes: Array<{ width: number; height: number }> = [];
+
+      vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+        const u = `blob:pct-test-${++urlCounter}`;
+        activeUrls.add(u);
+        return u;
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u: string) => {
+        activeUrls.delete(u);
+      });
+
+      const origImage = globalThis.Image;
+      class MockImage400x300 {
+        naturalWidth = 400;
+        naturalHeight = 300;
+        crossOrigin = '';
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        private _src = '';
+        set src(val: string) {
+          this._src = val;
+          setTimeout(() => {
+            if (activeUrls.has(val)) this.onload?.();
+            else this.onerror?.();
+          }, 0);
+        }
+        get src() {
+          return this._src;
+        }
+      }
+      globalThis.Image = MockImage400x300 as unknown as typeof Image;
+
+      const origGetContext = HTMLCanvasElement.prototype.getContext;
+      const origToBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+        fillStyle: '',
+        fillRect: vi.fn(),
+        clearRect: vi.fn(),
+        drawImage: vi.fn(),
+        imageSmoothingEnabled: true,
+        imageSmoothingQuality: 'high',
+      })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.toBlob = vi.fn(function (this: HTMLCanvasElement, cb: BlobCallback) {
+        canvasSizes.push({ width: this.width, height: this.height });
+        setTimeout(() => cb(new Blob(['png'], { type: 'image/png' })), 0);
+      }) as unknown as typeof HTMLCanvasElement.prototype.toBlob;
+
+      try {
+        const { container } = render(<ImageResizer />);
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+        const file = new File(['img'], 'sample-400x300.png', { type: 'image/png' });
+        fireEvent.change(input, { target: { files: [file] } });
+
+        await waitFor(() => {
+          expect(screen.getByRole('button', { name: /Download Resized/i })).not.toBeDisabled();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /By Percentage/i }));
+        const slider = screen.getByLabelText(/Scale Percentage/i) as HTMLInputElement;
+        expect(slider.value).toBe('100');
+
+        // 50% -> 200 x 150
+        fireEvent.change(slider, { target: { value: '50' } });
+        expect(slider.value).toBe('50');
+        await waitFor(() => {
+          expect(container.textContent).toMatch(/200\s*×\s*150\s*px/);
+          expect(canvasSizes.some((s) => s.width === 200 && s.height === 150)).toBe(true);
+        });
+
+        // 25% -> 100 x 75
+        fireEvent.change(slider, { target: { value: '25' } });
+        expect(slider.value).toBe('25');
+        await waitFor(() => {
+          expect(container.textContent).toMatch(/100\s*×\s*75\s*px/);
+          expect(canvasSizes.some((s) => s.width === 100 && s.height === 75)).toBe(true);
+        });
+      } finally {
+        globalThis.Image = origImage;
+        HTMLCanvasElement.prototype.getContext = origGetContext;
+        HTMLCanvasElement.prototype.toBlob = origToBlob;
+      }
+    });
   });
 
   describe('PDF Compressor: Real Synthetic PDF Benchmarks & Honest Error Handling', () => {
