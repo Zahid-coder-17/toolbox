@@ -354,7 +354,7 @@ export const ARTICLES: ArticleDefinition[] = [
       'Learn what image pixels mean, how aspect ratio, Fit Inside, Center Crop, and Stretch work, and how to resize photos to exact dimensions like 100x100 or 1080x1080 px.',
     category: 'image',
     datePublished: '2026-12-03T03:00:00Z',
-    dateModified: '2026-12-11T09:45:00Z',
+    dateModified: '2026-12-17T06:40:00Z',
     author: {
       name: 'ToolBox Engineering Team',
       role: 'Web Performance Specialists',
@@ -394,7 +394,8 @@ export const ARTICLES: ArticleDefinition[] = [
       {
         heading: 'Practical Examples Using ToolBox Quick Presets',
         content: [
-          'The ToolBox Image Resizer includes six one-click dimension presets plus custom width/height inputs and an Aspect Ratio Lock toggle. Selecting a preset applies the preset width and height immediately so you can hit exact dimensions without manual math.',
+          'The ToolBox Image Resizer includes six one-click dimension presets plus custom width/height inputs, percentage scaling (10%–500%), and an Aspect Ratio Lock toggle. Selecting a preset applies the preset width and height immediately so you can hit exact dimensions without manual math.',
+          'For example, if you start with a 400 × 300 px (4:3) photo: choosing 50% in Percentage mode scales both sides evenly to 200 × 150 px; applying the 100 × 100 px preset in Fit Inside mode outputs 100 × 75 px without cropping; and applying 100 × 100 px in Center Crop mode outputs an exact 100 × 100 px square by trimming the left and right edges.',
         ],
         table: {
           caption: 'Built-In ToolBox Image Resizer Presets & Common Uses',
@@ -565,7 +566,7 @@ export const ARTICLES: ArticleDefinition[] = [
       'Learn how text diff comparison highlights added, removed, and unchanged content using Split and Unified views, Line vs. Word mode, and Ignore Case.',
     category: 'text',
     datePublished: '2026-12-03T03:00:00Z',
-    dateModified: '2026-12-11T09:45:00Z',
+    dateModified: '2026-12-17T06:40:00Z',
     author: {
       name: 'ToolBox Engineering Team',
       role: 'Developer Productivity Specialists',
@@ -603,12 +604,21 @@ export const ARTICLES: ArticleDefinition[] = [
         ],
       },
       {
-        heading: 'Using Ignore Case and Copy Diff in Practice',
+        heading: 'Using Ignore Case, Ignore Whitespace, and Copy Diff in Practice',
         content: [
-          'When comparing SQL keywords, environment keys, or prose where capitalization changed without altering meaning, enable Ignore Case. In ToolBox Text Diff Checker, comparing "Alpha" and "alpha" with Ignore Case active reports "1 Unchanged" while preserving the visible text.',
+          'When comparing SQL keywords, environment keys, or prose where capitalization changed without altering meaning, enable Ignore Case. In ToolBox Text Diff Checker, comparing "Alpha" and "alpha" with Ignore Case active reports "1 Unchanged" while preserving the visible text. Similarly, enabling Ignore Whitespace ignores indentation or repeated spaces so formatting-only edits in JSON or config files do not clutter your diff.',
           'Once you finish reviewing changes, click Copy Diff to copy a plain-text summary prefixed with "+ " for added lines, "- " for removed lines, and two spaces for unchanged lines (or bracketed markers in Words mode). Note that Text Diff Checker performs lexical line/word comparison rather than language-specific syntax/AST parsing.',
           'For large comparisons exceeding 1,000 logical rows, the preview paginates into 1,000-row pages with Previous and Next controls to keep your browser responsive. Results remain complete: full summary statistics are preserved and Copy Diff copies the entire comparison across all pages rather than only the visible preview page.',
         ],
+        table: {
+          caption: 'Original Example: Interpreting Text & Config Diff Output',
+          headers: ['Original Input', 'Modified Input', 'Active Option', 'Observed Result'],
+          rows: [
+            ['PORT=3000\nDEBUG=false', 'PORT=3000\nDEBUG=true', 'Default (Lines)', 'Line 1 Unchanged; Line 2 Removed (- DEBUG=false) and Added (+ DEBUG=true)'],
+            ['Alpha', 'alpha', 'Ignore Case', '1 Unchanged (displayed casing preserved)'],
+            ['{\n  "a": 1\n}', '{\n    "a": 1\n}', 'Ignore Whitespace', 'Indentation-only spacing ignored (Unchanged)'],
+          ],
+        },
         links: [
           { label: 'Open Online Text Diff Checker to Compare Text & Code', href: '/tools/text/text-diff-checker' },
           { label: 'Format JSON Before Comparing', href: '/tools/text/json-formatter' },
