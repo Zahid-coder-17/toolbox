@@ -103,7 +103,7 @@ export default function PublicRootLayout({
         <GoogleAnalyticsScript />
         <AdSenseScript />
         <Header />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1 min-h-screen">{children}</main>
         <Footer />
         <ConsentManager />
       </body>
