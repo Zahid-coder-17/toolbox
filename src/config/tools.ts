@@ -242,7 +242,7 @@ export const TOOLS: ToolDefinition[] = [
       { label: 'Case Converter', href: '/tools/text/case-converter', description: 'Convert text to UPPERCASE, lowercase, Title Case, or camelCase.' },
       { label: 'Reading Time & Speaking Speed Guide', href: '/blog/calculating-reading-time-and-speaking-speed', description: 'Learn how words-per-minute formulas estimate reading and speech duration.' },
     ],
-    metaTitle: 'Character Counter Online – Count Letters',
+    metaTitle: 'Character Counter & Character Limit Checker',
     metaDescription:
       'Count characters with and without spaces online for free. Check Unicode graphemes, custom character limits, and remaining or over-limit counts in your browser.',
   },
@@ -518,7 +518,7 @@ export const TOOLS: ToolDefinition[] = [
       { label: 'Base64 Encoder / Decoder', href: '/tools/text/base64-encoder-decoder', description: 'Decode Base64 strings or tokens before inspecting text differences.' },
       { label: 'Character Counter', href: '/tools/text/character-counter', description: 'Check exact character counts and platform limits for edited copy.' },
     ],
-    metaTitle: 'Text Diff Checker – Compare Text & Code',
+    metaTitle: 'Free Online Diff Checker – Compare Text & Code',
     metaDescription:
       'Compare pasted text or local UTF-8 text and code files in your browser. View line-numbered Split or Unified diffs with Ignore Case, Ignore Whitespace, and Copy Diff.',
   },
@@ -791,7 +791,7 @@ export const TOOLS: ToolDefinition[] = [
       { label: 'HEIC to JPG Converter', href: '/tools/image/heic-to-jpg', description: 'Convert iPhone HEIC photos to standard JPG in browser.' },
       { label: 'How to Compress Images Without Losing Quality', href: '/blog/how-to-compress-images-without-losing-quality', description: 'Compare WebP, PNG, and JPEG file size tradeoffs.' },
     ],
-    metaTitle: 'Resize Image in Pixels – Free Online Tool',
+    metaTitle: 'Pixel Resizer – Resize Images in Pixels Online',
     metaDescription:
       'Resize images in pixels online in your browser. Set custom width and height, use presets (100×100 to 1920×1080 px), or scale with Fit Inside, Center Crop, or Stretch.',
   },
@@ -1247,7 +1247,7 @@ export const TOOLS: ToolDefinition[] = [
       { label: 'PDF to JPG', href: '/tools/pdf/pdf-to-jpg', description: 'Export PDF pages as JPG images in your browser.' },
       { label: 'Guide to Merging PDFs Securely', href: '/blog/guide-to-merging-pdfs-securely', description: 'Learn why browser-first PDF processing protects sensitive files.' },
     ],
-    metaTitle: 'Compress PDF Online – Free PDF Size Reducer',
+    metaTitle: 'Free PDF Compressor – Reduce PDF File Size',
     metaDescription:
       'Compress PDFs locally in your browser without uploading files. Choose lossless Structure Optimization or free Balanced and Compact modes for scanned PDFs.',
   },
