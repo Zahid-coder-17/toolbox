@@ -302,6 +302,13 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes, by pasting your text again or selecting your preferred previous case format. We recommend saving original copies before making permanent bulk transformations.',
       },
     ],
+    relatedLinks: [
+      {
+        label: 'Slug Generator',
+        href: '/tools/text/slug-generator',
+        description: 'Turn converted titles and headings into clean, lowercase, hyphenated URL slugs.',
+      },
+    ],
     metaTitle: 'Free Case Converter — UPPERCASE, Title & camelCase',
     metaDescription:
       'Convert text between uppercase, lowercase, sentence case, title case, camelCase, snake_case, and kebab-case instantly online.',
@@ -364,6 +371,13 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes. It easily formats multi-megabyte JSON files. For exceptionally large inputs, processing runs in a non-blocking queue to prevent browser freezes.',
       },
     ],
+    relatedLinks: [
+      {
+        label: 'Text Diff Checker',
+        href: '/tools/text/text-diff-checker',
+        description: 'Compare formatted JSON payloads or config snapshots side-by-side to spot exact line differences.',
+      },
+    ],
     metaTitle: 'Free JSON Formatter & Validator — Beautify & Minify JSON',
     metaDescription:
       'Format, validate, prettify, and minify JSON online. Features syntax error detection, custom indentation, and tree viewer.',
@@ -422,6 +436,13 @@ export const TOOLS: ToolDefinition[] = [
       {
         question: 'Does this tool work offline?',
         answer: 'Yes. Once loaded, the Base64 encoding and decoding algorithms work without an active internet connection.',
+      },
+    ],
+    relatedLinks: [
+      {
+        label: 'Text Diff Checker',
+        href: '/tools/text/text-diff-checker',
+        description: 'Compare decoded payloads, tokens, or plain text versions line-by-line in your browser.',
       },
     ],
     metaTitle: 'Free Base64 Encoder & Decoder — Text and File Converter',
@@ -1033,6 +1054,13 @@ export const TOOLS: ToolDefinition[] = [
         answer: 'Yes. You can encode standard Wi-Fi network strings (WIFI:S:MySSID;T:WPA;P:MyPassword;;) or vCard information directly.',
       },
     ],
+    relatedLinks: [
+      {
+        label: 'Color Picker & Contrast Checker',
+        href: '/tools/image/color-picker',
+        description: 'Pick custom foreground and background HEX colors and verify contrast before generating QR codes.',
+      },
+    ],
     metaTitle: 'Free QR Code Generator — Create Custom QR Codes with Colors',
     metaDescription:
       'Generate high-resolution QR codes online with custom colors and error correction. Download PNG or SVG for print and digital use.',
@@ -1152,6 +1180,13 @@ export const TOOLS: ToolDefinition[] = [
       {
         question: 'Is registration required?',
         answer: 'No. The tool is free with no registration or limits.',
+      },
+    ],
+    relatedLinks: [
+      {
+        label: 'Favicon Generator',
+        href: '/tools/image/favicon-generator',
+        description: 'Pair your chosen brand palette with multi-size website favicons and app icons.',
       },
     ],
     metaTitle: 'Free Color Picker — HEX, RGB, HSL & WCAG Contrast',
@@ -1306,6 +1341,18 @@ export const TOOLS: ToolDefinition[] = [
       {
         question: 'Is the service free?',
         answer: 'Yes, 100% free with no account registrations or subscription fees.',
+      },
+    ],
+    relatedLinks: [
+      {
+        label: 'PDF Splitter',
+        href: '/tools/pdf/pdf-splitter',
+        description: 'Extract specific pages or split a PDF document into separate files before merging.',
+      },
+      {
+        label: 'PDF Compressor',
+        href: '/tools/pdf/pdf-compressor',
+        description: 'Reduce the file size of your merged PDF document privately in your browser.',
       },
     ],
     metaTitle: 'Free PDF Merger — Combine PDF Files Online Privately',
