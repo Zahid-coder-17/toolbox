@@ -176,6 +176,7 @@ export function TextDiffChecker() {
   const [granularity, setGranularity] = useState<'lines' | 'words'>('lines');
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [ignoreCase, setIgnoreCase] = useState(false);
+  const [showChangedOnly, setShowChangedOnly] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -296,15 +297,20 @@ export function TextDiffChecker() {
     setTimeout(() => setCopyStatus('idle'), 2500);
   };
 
-  const totalLogicalRows = granularity === 'lines' ? lineRows.length : diffResult.length;
+  const filteredLineRows = useMemo(
+    () => (showChangedOnly ? lineRows.filter((r) => r.type !== 'unchanged') : lineRows),
+    [lineRows, showChangedOnly]
+  );
+
+  const totalLogicalRows = granularity === 'lines' ? filteredLineRows.length : diffResult.length;
   const totalPages = Math.max(1, Math.ceil(totalLogicalRows / MAX_RENDERED_DIFF_ROWS));
   const safePage = Math.min(currentPage, totalPages);
   const pageStartIndex = (safePage - 1) * MAX_RENDERED_DIFF_ROWS;
   const pageEndIndex = Math.min(totalLogicalRows, pageStartIndex + MAX_RENDERED_DIFF_ROWS);
 
   const visibleLineRows = useMemo(
-    () => (granularity === 'lines' ? lineRows.slice(pageStartIndex, pageEndIndex) : []),
-    [granularity, lineRows, pageStartIndex, pageEndIndex]
+    () => (granularity === 'lines' ? filteredLineRows.slice(pageStartIndex, pageEndIndex) : []),
+    [granularity, filteredLineRows, pageStartIndex, pageEndIndex]
   );
 
   const visibleWordParts = useMemo(
@@ -391,6 +397,25 @@ export function TextDiffChecker() {
             />
             <span>Ignore Case</span>
           </label>
+          <label
+            className={`flex items-center gap-1.5 text-xs ${
+              granularity === 'lines' ? 'text-slate-700 cursor-pointer' : 'text-slate-400 cursor-not-allowed'
+            }`}
+            title={granularity === 'lines' ? 'Hide unchanged lines and display only additions and deletions' : 'Switch to Lines mode to filter changed lines'}
+          >
+            <input
+              type="checkbox"
+              checked={showChangedOnly}
+              disabled={granularity !== 'lines'}
+              onChange={(e) => {
+                setShowChangedOnly(e.target.checked);
+                setCurrentPage(1);
+              }}
+              aria-label="Changed Lines Only"
+              className="rounded text-blue-600 focus:ring-blue-500 disabled:opacity-50"
+            />
+            <span>Changed Lines Only</span>
+          </label>
           <Button variant="outline" size="sm" onClick={handleSwap} title="Swap texts">
             <ArrowLeftRight className="h-3.5 w-3.5 mr-1" />
             Swap
@@ -445,6 +470,7 @@ export function TextDiffChecker() {
             Mode: {granularity === 'lines' ? 'Line-by-Line' : 'Word-by-Word'} •{' '}
             {ignoreCase ? 'Case-Insensitive' : 'Case-Sensitive'}
             {ignoreWhitespace ? ' • Ignoring Whitespace' : ''}
+            {granularity === 'lines' && showChangedOnly ? ' • Changed Lines Only' : ''}
           </span>
         </div>
 
@@ -658,7 +684,14 @@ export function TextDiffChecker() {
                 : 'Enter text in both boxes above to see the comparison.'}
             </div>
           ) : granularity === 'lines' ? (
-            viewMode === 'split' ? (
+            showChangedOnly && filteredLineRows.length === 0 ? (
+              <div
+                role="status"
+                className="text-slate-300 py-8 px-4 text-center font-mono text-xs bg-slate-900 rounded-lg"
+              >
+                No changed lines found ({stats.unchanged} unchanged {stats.unchanged === 1 ? 'line' : 'lines'} hidden). Uncheck Changed Lines Only to view the full comparison.
+              </div>
+            ) : viewMode === 'split' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 font-mono text-xs leading-relaxed overflow-x-auto rounded-lg bg-slate-900 p-4 text-slate-100 min-h-[200px]">
                 {/* Left: Original with Deletions */}
                 <div className="border-r border-slate-800 pr-2 space-y-0.5">

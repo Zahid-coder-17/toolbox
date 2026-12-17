@@ -55,10 +55,50 @@ export function countGraphemes(text: string): number {
   return cp;
 }
 
+export const PLATFORM_LIMIT_PRESETS = [
+  {
+    id: 'seo-title',
+    label: 'Google SEO Title (60)',
+    max: 60,
+    note: 'Recommended display guideline; Google SERP titles are truncated by pixel width rather than a fixed character count.',
+  },
+  {
+    id: 'instagram-bio',
+    label: 'Instagram Bio (150)',
+    max: 150,
+    note: 'Standard Instagram profile biography limit.',
+  },
+  {
+    id: 'meta-description',
+    label: 'Meta Description (160)',
+    max: 160,
+    note: 'Recommended search snippet guideline; desktop and mobile snippet lengths vary.',
+  },
+  {
+    id: 'sms-gsm',
+    label: 'SMS GSM-7 (160)',
+    max: 160,
+    note: '160 chars for single GSM-7 segment; 70 chars if your message uses Unicode/emoji (UCS-2).',
+  },
+  {
+    id: 'x-post',
+    label: 'X / Twitter (280)',
+    max: 280,
+    note: 'Standard post limit; paid/verified tiers allow longer posts and links are wrapped to 23 characters on X.',
+  },
+  {
+    id: 'linkedin-post',
+    label: 'LinkedIn Post (3,000)',
+    max: 3000,
+    note: 'Standard LinkedIn feed post limit.',
+  },
+] as const;
+
 export function CharacterCounter() {
   const [text, setText] = useState('');
   const [copied, setCopied] = useState(false);
   const [customLimitInput, setCustomLimitInput] = useState('');
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
   const customLimitState = useMemo(() => {
     const raw = customLimitInput.trim();
@@ -247,7 +287,10 @@ export function CharacterCounter() {
                   max={10000000}
                   placeholder="e.g. 500"
                   value={customLimitInput}
-                  onChange={(e) => setCustomLimitInput(e.target.value)}
+                  onChange={(e) => {
+                    setCustomLimitInput(e.target.value);
+                    setActivePresetId(null);
+                  }}
                   aria-label="Custom character limit"
                 />
               </div>
@@ -256,13 +299,47 @@ export function CharacterCounter() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setCustomLimitInput('')}
+                  onClick={() => {
+                    setCustomLimitInput('');
+                    setActivePresetId(null);
+                  }}
                   aria-label="Clear custom limit"
                 >
                   Clear
                 </Button>
               )}
             </div>
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Quick Platform &amp; SEO Presets
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Platform character limit presets">
+              {PLATFORM_LIMIT_PRESETS.map((preset) => {
+                const isSelected = activePresetId === preset.id;
+                return (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    variant={isSelected ? 'primary' : 'outline'}
+                    size="sm"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setCustomLimitInput(String(preset.max));
+                      setActivePresetId(preset.id);
+                    }}
+                  >
+                    {preset.label}
+                  </Button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              {activePresetId
+                ? PLATFORM_LIMIT_PRESETS.find((p) => p.id === activePresetId)?.note
+                : 'Select a preset to populate the limit tracker above, or type any custom limit. ToolBox counts Unicode code points (including spaces); platform rules may vary by account tier, encoding, or pixel width.'}
+            </p>
           </div>
 
           {customLimitState.error && (

@@ -175,13 +175,13 @@ export const TOOLS: ToolDefinition[] = [
     features: [
       'Counts Unicode code points (Total Characters), perceived graphemes, and characters without spaces',
       'Breaks down letters, digits, spaces, symbols, sentences, words, and line counts in real time',
-      'Optional Custom Character Limit input with live remaining and over-limit indicators',
+      'Optional Custom Character Limit input with clickable platform presets and live remaining/over-limit indicators',
       'Live progress bars for X/Twitter (280), SMS (160), Google SEO Title (60), Meta Description (160), Instagram Bio (150), and LinkedIn (3,000)',
       'One-click copy to clipboard and plain-text .txt download',
     ],
     howToSteps: [
       { name: 'Enter or paste your text', text: 'Type or paste your copy into the Character Counter editor.' },
-      { name: 'Set an optional custom limit', text: 'Enter any positive integer in Custom Character Limit to track remaining characters without truncating your text.' },
+      { name: 'Set an optional custom or preset limit', text: 'Enter any positive integer in Custom Character Limit or click a platform preset (such as Google SEO Title, Instagram Bio, SMS, X/Twitter, or LinkedIn) to track remaining characters without truncating your text.' },
       { name: 'Review metrics and copy', text: 'Check characters, sentences, platform bars, and use Copy or Download when ready.' },
     ],
     seoSections: [
@@ -193,8 +193,8 @@ export const TOOLS: ToolDefinition[] = [
             body: 'Total Characters counts Unicode code points (including spaces, tabs, and line breaks), while No Spaces excludes all whitespace. Where supported by your browser, perceived grapheme clusters are also shown via Intl.Segmenter so combining marks and multi-code-point emoji sequences are transparent.',
           },
           {
-            heading: 'Custom Character Limits & Platform Bars',
-            body: 'Use the Custom Character Limit field (1 to 10,000,000) to test any character limit—such as a 500-character bio or 160-character SMS/meta snippet—and monitor remaining or exceeded characters live without auto-truncating your draft. Built-in meters also track Google SEO Title (60), Meta Description (160), SMS (160), Instagram Bio (150), X/Twitter (280), and LinkedIn (3,000). For word frequency and reading/speaking speed analytics, use the separate Word Counter.',
+            heading: 'Custom Character Limits & Interactive Platform Presets',
+            body: 'Use the Custom Character Limit field (1 to 10,000,000) or click a Quick Platform & SEO Preset—Google SEO Title (60 guideline), Instagram Bio (150), Meta Description (160 guideline), SMS GSM-7 (160), X / Twitter Post (280 standard), or LinkedIn Post (3,000)—to monitor remaining or exceeded characters live without auto-truncating your draft. Platform limits can vary by account tier, SMS encoding (70 chars for UCS-2/emoji), or SERP pixel width. For word frequency and reading/speaking speed analytics, use the separate Word Counter.',
           },
           {
             heading: 'Sentence Counting Behavior',
@@ -465,12 +465,12 @@ export const TOOLS: ToolDefinition[] = [
       'Local UTF-8 plain-text and source-code file selection (up to 1 MiB per file) alongside direct text pasting',
       'Side-by-Side (split) and Unified (inline) views with accurate line numbers',
       'Line-level and word-level diff granularity',
-      'Optional Ignore Case and Ignore Whitespace toggles (preserving displayed text casing)',
+      'Optional Ignore Case, Ignore Whitespace, and Changed Lines Only toggles (preserving original line numbers and full statistics)',
       'One-click Copy Diff button for complete plain-text + / - comparison output, Swap button, and paginated preview (1,000 rows per page) for large diffs',
     ],
     howToSteps: [
       { name: 'Paste Text or Choose Local Files', text: 'Paste text or select UTF-8 plain-text/code files (up to 1 MiB each) for Original and Modified inputs.' },
-      { name: 'Choose View & Comparison Options', text: 'Select Side by Side or Unified View, Lines or Words, and optionally enable Ignore Case or Ignore Whitespace.' },
+      { name: 'Choose View & Comparison Options', text: 'Select Side by Side or Unified View, Lines or Words, and optionally enable Ignore Case, Ignore Whitespace, or Changed Lines Only.' },
       { name: 'Inspect Line Numbers or Copy Diff', text: 'Review numbered additions (+) and deletions (-), or click Copy Diff to copy a readable summary.' },
     ],
     seoSections: [
@@ -482,8 +482,8 @@ export const TOOLS: ToolDefinition[] = [
             body: 'In Lines mode, both Side-by-Side and Unified views display original and modified line numbers alongside + and - markers so you can locate exact changes in source code or configuration files.',
           },
           {
-            heading: 'Case-Insensitive & Whitespace-Normalized Comparison',
-            body: 'Enabling Ignore Case compares text without penalizing uppercase/lowercase differences while keeping your original text casing intact in the editors and output. Ignore Whitespace helps filter indentation or spacing noise.',
+            heading: 'Changed-Lines-Only Filtering, Case-Insensitive & Whitespace Options',
+            body: 'In Lines mode, enable Changed Lines Only to hide unchanged context and focus solely on added and removed lines while keeping original line numbers and full comparison statistics intact. Enabling Ignore Case compares text without penalizing letter casing, and Ignore Whitespace filters repeated spaces or tabs.',
           },
           {
             heading: 'Practical Text, Config & Code Difference Example',

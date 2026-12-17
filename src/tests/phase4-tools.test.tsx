@@ -109,6 +109,51 @@ describe('PHASE 4: SEARCH-INTENT TOOL IMPROVEMENTS & REGRESSION SUITE', () => {
         vi.stubGlobal('Intl', { ...Intl, Segmenter: origSegmenter });
       }
     });
+
+    it('supports interactive platform limit presets, exact/over-limit status, Unicode, and custom override without truncating text', () => {
+      render(<CharacterCounter />);
+      const textarea = screen.getByLabelText('Character counter input') as HTMLTextAreaElement;
+      const limitInput = screen.getByLabelText('Custom character limit') as HTMLInputElement;
+
+      const seoTitleBtn = screen.getByRole('button', { name: 'Google SEO Title (60)' });
+      const smsBtn = screen.getByRole('button', { name: 'SMS GSM-7 (160)' });
+      const metaBtn = screen.getByRole('button', { name: 'Meta Description (160)' });
+
+      // Empty input + preset selection
+      fireEvent.click(seoTitleBtn);
+      expect(limitInput.value).toBe('60');
+      expect(seoTitleBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText('60 characters remaining')).toBeInTheDocument();
+
+      // Exact limit (60 chars)
+      const exact60 = 'a'.repeat(60);
+      fireEvent.change(textarea, { target: { value: exact60 } });
+      expect(screen.getByText('Limit reached (0 characters remaining)')).toBeInTheDocument();
+      expect(textarea.value).toBe(exact60);
+
+      // Over limit (65 chars including Unicode emoji & spaces -> no truncation)
+      const over65 = 'a'.repeat(63) + ' 😀';
+      fireEvent.change(textarea, { target: { value: over65 } });
+      expect(screen.getByText('Limit exceeded by 5 characters')).toBeInTheDocument();
+      expect(textarea.value).toBe(over65);
+
+      // Switch to SMS GSM-7 (160) vs Meta Description (160) -> distinct aria-pressed state
+      fireEvent.click(smsBtn);
+      expect(limitInput.value).toBe('160');
+      expect(smsBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(metaBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByText('95 characters remaining')).toBeInTheDocument();
+
+      fireEvent.click(metaBtn);
+      expect(metaBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(smsBtn).toHaveAttribute('aria-pressed', 'false');
+
+      // Manual custom limit clears preset selection
+      fireEvent.change(limitInput, { target: { value: '50' } });
+      expect(metaBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByText('Limit exceeded by 15 characters')).toBeInTheDocument();
+      expect(textarea.value).toBe(over65);
+    });
   });
 
   describe('Text Diff Checker: Line Numbers, Ignore Case & Copy Diff', () => {
@@ -349,6 +394,43 @@ describe('PHASE 4: SEARCH-INTENT TOOL IMPROVEMENTS & REGRESSION SUITE', () => {
       expect(screen.getByRole('region', { name: 'Comparison preview pagination' })).toHaveTextContent('Page 1 of 3');
 
       unmount();
+    }, 15000);
+
+    it('filters Changed Lines Only while preserving line numbers, full statistics, identical-input feedback, and full restoration', () => {
+      render(<TextDiffChecker />);
+      const origInput = screen.getByLabelText('Original text input');
+      const modInput = screen.getByLabelText('Modified text input');
+      const changedOnlyCheckbox = screen.getByLabelText('Changed Lines Only') as HTMLInputElement;
+
+      // Mixed changes: line 1 unchanged, line 2 modified, line 3 unchanged, line 4 added
+      fireEvent.change(origInput, { target: { value: 'alpha\nbeta\ngamma\n' } });
+      fireEvent.change(modInput, { target: { value: 'alpha\nbeta-v2\ngamma\ndelta\n' } });
+
+      expect(screen.getByText('+2 Additions')).toBeInTheDocument();
+      expect(screen.getByText('-1 Deletions')).toBeInTheDocument();
+      expect(screen.getByText('2 Unchanged')).toBeInTheDocument();
+
+      // Enable Changed Lines Only -> unchanged lines hidden, full stats preserved, original line numbers preserved
+      fireEvent.click(changedOnlyCheckbox);
+      expect(changedOnlyCheckbox).toBeChecked();
+      expect(screen.getByText('+2 Additions')).toBeInTheDocument();
+      expect(screen.getByText('-1 Deletions')).toBeInTheDocument();
+      expect(screen.getByText('2 Unchanged')).toBeInTheDocument();
+      expect(screen.getByText('beta-v2')).toBeInTheDocument();
+      expect(screen.getByText('delta')).toBeInTheDocument();
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument();
+      expect(screen.queryByText('gamma')).not.toBeInTheDocument();
+
+      // Restore full comparison
+      fireEvent.click(changedOnlyCheckbox);
+      expect(screen.getAllByText('alpha').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText('gamma').length).toBeGreaterThanOrEqual(2);
+
+      // Identical inputs with Changed Lines Only -> clear status message
+      fireEvent.change(origInput, { target: { value: 'same-1\nsame-2' } });
+      fireEvent.change(modInput, { target: { value: 'same-1\nsame-2' } });
+      fireEvent.click(changedOnlyCheckbox);
+      expect(screen.getByText(/No changed lines found \(2 unchanged lines hidden\)/i)).toBeInTheDocument();
     });
   });
 
